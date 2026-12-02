@@ -3325,9 +3325,9 @@ static void start_from_stock(void)
 	}
 	if (ext_ok() && (gStock.ext[EXT_BSAVE] & 0x0Fu) && (gStock.ext[EXT_BSAVE] & 0x0Fu) <= 4)
 		s_bsave = (uint8_t)((gStock.ext[EXT_BSAVE] & 0x0Fu) - 1u);
-	s_tpt_set = ext_ok() && (gStock.ext[EXT_BSAVE] >> 4) < TPT_N ? (uint8_t)(gStock.ext[EXT_BSAVE] >> 4) : 0;        /* MISST */
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
+	s_tpt_set = ext_ok() && (gStock.ext[EXT_BSAVE] >> 4) < TPT_N ? (uint8_t)(gStock.ext[EXT_BSAVE] >> 4) : 0;        /* MISST */
 	if (ext_ok()) {
 		const uint8_t *e = gStock.ext;
 		const uint8_t c[K_COUNT] = { e[EXT_EQ] & 63u, e[EXT_EQ + 1] & 63u, e[EXT_EQ + 2] & 63u, e[EXT_DEBUG] >> 2,
