@@ -2010,7 +2010,7 @@ static void draw_about(void)
 {
 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 	UI_TitleBar("ABOUT", 0);
-	UI_PrintString(FW_NAME, 22, 20, COLOR_ACCENT, COLOR_BG, 1);
+	UI_PrintString(FW_NAME, (uint8_t)(64 - 3 * (sizeof FW_NAME - 1)), 20, COLOR_BRAND, COLOR_BG, 1);
 	UI_PrintString("VERSION", 4, 38, COLOR_DIM, COLOR_BG, 1);
 	UI_PrintString(FW_VERSION, 58, 38, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString("BUILD", 4, 52, COLOR_DIM, COLOR_BG, 1);
