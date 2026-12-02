@@ -108,6 +108,15 @@ void         RADIO_TxToneSilence(void);        /* between the codes of a sequenc
 bool         RADIO_TxToneOn(void);
 /* Roger beep at the end of transmit (stock sub_01E4DCC2): 1000 Hz then 850 Hz, 40 ms each, mic out. Blocks 80 ms. */
 void         RADIO_Roger(void);
+/* MISST: one step of a tone sequence sent on the air (roger, talk permit); hz 0 = a silent gap, the mic still out. */
+typedef struct {
+	uint16_t hz, ms;
+} RadioToneStep_t;
+/* One tone on the air, heard locally too, the mic out, as the roger beep sends it; a new hz changes it at once, 0 is
+ * silence. Until RADIO_TxToneOff. Does nothing unless transmitting. */
+bool         RADIO_TxBeep(uint16_t hz);
+/* A sequence of RADIO_TxBeep steps, then RADIO_TxToneOff. Blocks for the steps' total time (watchdog fed). */
+void         RADIO_TxToneSeq(const RadioToneStep_t *steps, uint8_t n);
 /* Squelch tail elimination (stock setting 0x14): the 55 Hz tail, or the DCS turn-off, until RADIO_EndTx. */
 void         RADIO_TxTail(void);
 /* Receive audio stays off for ms (stock "repeater tail clear", setting 0x15 x 100 ms after transmit ends). */

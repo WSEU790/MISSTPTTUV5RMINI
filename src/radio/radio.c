@@ -808,6 +808,7 @@ static const uint16_t DTMF_HZ[16][2] = {
 /* codes 17-20, stock bytes in 10 Hz at 0x01E654A2 */
 static const uint16_t SINGLE_HZ[4] = { 1000, 1450, 1750, 2100 };
 static bool s_txtone, s_txmon, s_txdual;
+static bool s_txseq;                     /* MISST: set up by RADIO_TxBeep, so its next step only changes the frequency */
 
 bool RADIO_TxTone(uint8_t code, bool monitor)
 {
@@ -876,25 +877,43 @@ void RADIO_TxToneOff(void)
 		BK4819_SetVolume(gVfo.volume);
 		IO_Amp(AUDIO_TONE, false);
 	}
-	s_txtone = s_txmon = false;
+	s_txtone = s_txmon = s_txseq = false;
 }
 
 bool RADIO_TxToneOn(void) { return s_txtone; }
 
-void RADIO_Roger(void)
+/* MISST: the roger beep's way of sending a tone (stock sub_01E4DCC2), one step at a time. */
+bool RADIO_TxBeep(uint16_t hz)
 {
 	if (s_state != RADIO_TX)
-		return;
+		return false;
+	if (!(s_txtone && s_txseq)) {
+		RADIO_TxToneOff();
+		BK4819_TxTonesOn(true);
+		IO_Amp(AUDIO_TONE, true);
+		BK4819_TxMonitor(true);
+		s_txtone = s_txmon = s_txseq = true;
+		s_txdual = false;
+	}
+	BK4819_TxTonePair(hz ? BK4819_ToneWord(hz) : 0, 0);
+	return true;
+}
+
+void RADIO_TxToneSeq(const RadioToneStep_t *steps, uint8_t n)
+{
+	for (uint8_t i = 0; i < n; i++) {
+		if (!RADIO_TxBeep(steps[i].hz))
+			return;
+		SYSTEM_DelayMs(steps[i].ms);
+	}
 	RADIO_TxToneOff();
-	BK4819_TxTonesOn(true);
-	IO_Amp(AUDIO_TONE, true);
-	BK4819_TxMonitor(true);
-	BK4819_TxTonePair(BK4819_ToneWord(1000), 0);
-	SYSTEM_DelayMs(40);
-	BK4819_TxTonePair(BK4819_ToneWord(850), 0);
-	SYSTEM_DelayMs(40);
-	s_txtone = s_txmon = true;
-	RADIO_TxToneOff();
+}
+
+void RADIO_Roger(void)
+{
+	static const RadioToneStep_t STOCK[] = { { 1000, 40 }, { 850, 40 } };
+
+	RADIO_TxToneSeq(STOCK, 2);
 }
 
 void RADIO_MuteRx(uint16_t ms)

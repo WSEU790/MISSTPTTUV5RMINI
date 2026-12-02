@@ -350,3 +350,14 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1
 - \[ \] NRFB: back to stock V0.04 from the page
+
+## 8. MISST
+
+The MISST theme and tones. Transmit tests: into a dummy load or on a band you may use, lowest power, with a second radio listening.
+
+- \[ \] The screens use the MISST colours and stay readable in daylight; MENU → ABOUT shows MISST
+- \[ \] TRANSMIT → ROGER TONE: each of CLASSIC, MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K is heard on the other radio when PTT is let go (ROGER on), and locally
+- \[ \] TRANSMIT → TALK PERM: each of TRIPLE, MISST, CHIRP, SINGLE is heard on the other radio after PTT, with CTCSS on the channel too
+- \[ \] Talking straight after PTT: the mic comes in when the talk permit tone ends; letting PTT go during it stops it cleanly
+- \[ \] Talk permit with PTT ID (BOT): the tone, then the up code
+- \[ \] ROGER TONE and TALK PERM are kept after switching off and on; SLEEP and BAT SAVE are still as set

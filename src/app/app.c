@@ -148,11 +148,86 @@ static bool ptt_id_start(uint8_t bit)
 	                     DTMFSEQ_TimeMs(gStock.ani[8]));
 }
 
+/* MISST tones, sent on the air and heard locally (RADIO_TxBeep): the roger beep's sound (ROGER TONE; ROGER on/off
+ * stays stock's byte, as CHIRP has it) and a talk permit tone after PTT, as on trunked radios but on the air, so the
+ * other side hears it too. It starts after a short silent lead so their squelch and tone decoder have opened; the mic
+ * is out until it ends. Saved in the high nibbles of EXT_SLEEP (roger) and EXT_BSAVE (talk permit). */
+#define T(hz, ms) { hz, ms }
+static const RadioToneStep_t ROGER_STOCK[]  = { T(1000, 40), T(850, 40) };
+static const RadioToneStep_t ROGER_MISST[]  = { T(1047, 50), T(1319, 50), T(1568, 80) };          /* C E G, rising */
+static const RadioToneStep_t ROGER_DOWN[]   = { T(1568, 50), T(1319, 50), T(1047, 80) };          /* G E C, falling */
+static const RadioToneStep_t ROGER_BEEP[]   = { T(1200, 150) };
+static const RadioToneStep_t ROGER_DOUBLE[] = { T(1500, 50), T(0, 40), T(1500, 50) };
+static const RadioToneStep_t ROGER_CHIRP[]  = { T(900, 25), T(1200, 25), T(1500, 25), T(1800, 25), T(2100, 40) };
+static const RadioToneStep_t ROGER_K[]      = { T(1000, 180), T(0, 60), T(1000, 60), T(0, 60), T(1000, 180) };   /* Morse K */
+static const RadioToneStep_t TPT_TRIPLE[]   = { T(0, 200), T(1200, 40), T(0, 30), T(1200, 40), T(0, 30), T(1200, 40) };
+static const RadioToneStep_t TPT_MISST[]    = { T(0, 200), T(1568, 50), T(2093, 80) };            /* G C, up */
+static const RadioToneStep_t TPT_CHIRP[]    = { T(0, 200), T(1400, 25), T(1700, 25), T(2000, 25), T(2300, 40) };
+static const RadioToneStep_t TPT_SINGLE[]   = { T(0, 200), T(1000, 120) };
+#undef T
+typedef struct {
+	const RadioToneStep_t *steps;
+	uint8_t                n;
+} ToneSeq_t;
+#define SEQ(a) { a, (uint8_t)(sizeof a / sizeof a[0]) }
+static const ToneSeq_t ROGERS[] = { SEQ(ROGER_STOCK), SEQ(ROGER_MISST), SEQ(ROGER_DOWN), SEQ(ROGER_BEEP),
+                                    SEQ(ROGER_DOUBLE), SEQ(ROGER_CHIRP), SEQ(ROGER_K) };
+static const ToneSeq_t TPTS[] = { { 0, 0 }, SEQ(TPT_TRIPLE), SEQ(TPT_MISST), SEQ(TPT_CHIRP), SEQ(TPT_SINGLE) };
+#undef SEQ
+static const char *const L_ROGER[] = { "CLASSIC", "MISST", "FALLING", "BEEP", "DOUBLE", "CHIRP", "MORSE K" };
+static const char *const L_TPT[] = { "OFF", "TRIPLE", "MISST", "CHIRP", "SINGLE" };
+#define ROGER_N ((uint8_t)(sizeof ROGERS / sizeof ROGERS[0]))
+#define TPT_N   ((uint8_t)(sizeof TPTS / sizeof TPTS[0]))
+static uint8_t s_roger_tone;             /* ROGER TONE, L_ROGER: 0 = stock's */
+static uint8_t s_tpt_set;                /* TALK PERMIT, L_TPT: 0 = off */
+static const ToneSeq_t *s_tpt;           /* the talk permit tone being sent, or 0 */
+static uint8_t  s_tpt_i;
+static uint16_t s_tpt_ms;
+
+static void tpt_stop(void)
+{
+	if (s_tpt)
+		RADIO_TxToneOff();
+	s_tpt = 0;
+}
+
+/* Starts the talk permit tone after PTT; false if it is off. */
+static bool tpt_start(void)
+{
+	if (s_tpt_set == 0 || s_tpt_set >= TPT_N || !RADIO_TxBeep(TPTS[s_tpt_set].steps[0].hz))
+		return false;
+	s_tpt = &TPTS[s_tpt_set];
+	s_tpt_i = 0;
+	s_tpt_ms = s_tpt->steps[0].ms;
+	return true;
+}
+
+/* Each tick while transmitting: true while the talk permit tone is still going. At its end the up code follows. */
+static bool tpt_tick(void)
+{
+	if (!s_tpt)
+		return false;
+	if (s_tpt_ms > APP_TICK_MS) {
+		s_tpt_ms = (uint16_t)(s_tpt_ms - APP_TICK_MS);
+		return true;
+	}
+	if (++s_tpt_i >= s_tpt->n) {
+		tpt_stop();
+		ptt_id_start(1);
+		return false;
+	}
+	s_tpt_ms = s_tpt->steps[s_tpt_i].ms;
+	RADIO_TxBeep(s_tpt->steps[s_tpt_i].hz);
+	return true;
+}
+
 /* transmit end, the stock order: roger, tail tone, then 400 ms more (sub_01E4DCC2) */
 static void tx_release(void)
 {
-	if (gStock.raw[SET_ROGER])
-		RADIO_Roger();
+	if (gStock.raw[SET_ROGER]) {
+		const ToneSeq_t *r = &ROGERS[s_roger_tone < ROGER_N ? s_roger_tone : 0];
+		RADIO_TxToneSeq(r->steps, r->n);
+	}
 	if (gStock.raw[SET_STE])
 		RADIO_TxTail();
 	s_tail_ms = RADIO_TX_TAIL_MS;
@@ -826,6 +901,8 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "AM FIX",     &s_am_fix,          2,  L_ONOFF,     0,   0,   0,    false },   /* row 28 */
 	{ "BLUETOOTH",  &s_bt_on,           2,  L_ONOFF,     0,   0,   0,    false },   /* row 29: the first one under BLUETOOTH */
 	{ "CHG SLEEP",  &s_chg_sleep,       2,  L_ONOFF,     0,   0,   0,    false },   /* row 30: sleeps while it is charged too */
+	{ "ROGER TONE", &s_roger_tone,      ROGER_N, L_ROGER, 0,  0,   0,    false },   /* row 31: MISST, the roger's sound */
+	{ "TALK PERM",  &s_tpt_set,         TPT_N, L_TPT,    0,   0,   0,    false },   /* row 32: MISST, talk permit tone */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -865,7 +942,7 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
-static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
+static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(31), SI(32), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
@@ -3104,8 +3181,8 @@ enum {
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
-	EXT_SLEEP = 14,                  /* sleep time index + 1 (L_SLEEP); 0 = the default */
-	EXT_BSAVE = 15,                  /* battery save ratio + 1 (L_BSAVE); 0 = from stock's on/off byte */
+	EXT_SLEEP = 14,                  /* bits 0-3 sleep time index + 1 (L_SLEEP); 0 = the default. Bits 4-7 MISST ROGER TONE */
+	EXT_BSAVE = 15,                  /* bits 0-3 battery save ratio + 1 (L_BSAVE); 0 = from stock's on/off byte. Bits 4-7 MISST TALK PERM */
 	EXT_FM = 16,                     /* the FM radio's station, 10 kHz, little-endian (16, 17); 0 = not set */
 	EXT_FM_VOL = 18,                 /* the FM radio's volume + 1; 0 = not set */
 	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds), bits 0-1; 0 = not set (on) */
@@ -3232,8 +3309,9 @@ static void start_from_stock(void)
 	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
 	s_chg_sleep = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x80u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
-	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
-		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
+	if (ext_ok() && (gStock.ext[EXT_SLEEP] & 0x0Fu) && (gStock.ext[EXT_SLEEP] & 0x0Fu) <= SLEEP_N)
+		s_sleep_set = (uint8_t)((gStock.ext[EXT_SLEEP] & 0x0Fu) - 1u);
+	s_roger_tone = ext_ok() && (gStock.ext[EXT_SLEEP] >> 4) < ROGER_N ? (uint8_t)(gStock.ext[EXT_SLEEP] >> 4) : 0;   /* MISST */
 	if (ext_ok()) {                      /* the FM radio's last station and volume */
 		uint16_t f = (uint16_t)(gStock.ext[EXT_FM] | gStock.ext[EXT_FM + 1] << 8);
 		if (f >= 6400u && f <= 10800u)
@@ -3245,8 +3323,9 @@ static void start_from_stock(void)
 		for (int i = 0; i < 10; i++)
 			s_aprs[i] = gStock.ext[EXT_APRS + i];
 	}
-	if (ext_ok() && gStock.ext[EXT_BSAVE] && gStock.ext[EXT_BSAVE] <= 4)
-		s_bsave = (uint8_t)(gStock.ext[EXT_BSAVE] - 1u);
+	if (ext_ok() && (gStock.ext[EXT_BSAVE] & 0x0Fu) && (gStock.ext[EXT_BSAVE] & 0x0Fu) <= 4)
+		s_bsave = (uint8_t)((gStock.ext[EXT_BSAVE] & 0x0Fu) - 1u);
+	s_tpt_set = ext_ok() && (gStock.ext[EXT_BSAVE] >> 4) < TPT_N ? (uint8_t)(gStock.ext[EXT_BSAVE] >> 4) : 0;        /* MISST */
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
 	if (ext_ok()) {
@@ -3406,8 +3485,8 @@ static void save_now(void)
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
-	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
-	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
+	gStock.ext[EXT_SLEEP] = (uint8_t)((s_sleep_set + 1u) | s_roger_tone << 4);   /* MISST: roger tone above */
+	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | s_tpt_set << 4);        /* MISST: talk permit above */
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
 	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
@@ -4566,13 +4645,15 @@ void APP_Tick(void)
 		if (s_tx_refused)
 			RADIO_Beep(400, 150);
 		else {
-			ptt_id_start(1);
+			if (!tpt_start())              /* MISST: the talk permit tone first, then the up code */
+				ptt_id_start(1);
 			if (DEBUG_ON)                    /* what keyed it (Sean, 2026-11-27: TX on EXIT and on blowing into the mic) */
 				note(ptt_a && ptt_b ? "TX BY PTT-A+B" : ptt_a ? "TX BY PTT-A" : "TX BY PTT-B", COLOR_WARN);
 		}
 	} else if (!ptt && s_ptt_down) {
 		if (RADIO_State() == RADIO_TX) {
 			DTMFSEQ_Stop();                /* an up code still going is cut short */
+			tpt_stop();                    /* and a talk permit tone */
 			RADIO_TxToneOff();
 			s_eot = ptt_id_start(2);
 			if (!s_eot)
@@ -4587,7 +4668,8 @@ void APP_Tick(void)
 	if (RADIO_State() != RADIO_TX) {
 		DTMFSEQ_Stop();
 		s_eot = false;
-	} else
+		s_tpt = 0;
+	} else if (!tpt_tick())
 		ptt_id_tick();
 	if (s_tail_ms && (s_tail_ms = s_tail_ms > APP_TICK_MS ? (uint16_t)(s_tail_ms - APP_TICK_MS) : 0) == 0) {
 		RADIO_EndTx();
@@ -4714,8 +4796,8 @@ void APP_Tick(void)
 		s_wait_release = true;
 	}
 	/* while transmitting, a held digit, * or # sends its DTMF pair (stock 0x01E5457E / 0x01E5072C) */
-	if (RADIO_State() == RADIO_TX && DTMFSEQ_Busy())
-		k = KEY_INVALID;                   /* keys wait while a PTT-ID is sent */
+	if (RADIO_State() == RADIO_TX && (DTMFSEQ_Busy() || s_tpt))
+		k = KEY_INVALID;                   /* keys wait while a PTT-ID or the talk permit tone is sent */
 	else if (RADIO_State() == RADIO_TX) {
 		int d = KEY_Digit(s_key_held);
 

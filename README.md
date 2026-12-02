@@ -3,6 +3,15 @@
 **MISST** is a build of [Open-UV5R-Mini](https://github.com/MegaTheLEGEND/Open-UV5R-Mini) themed for the
 [MISST](https://misstptt.com) platform: the firmware is called MISST on the radio, and the screens use MISST's
 colours (navy background, slate panels, sky-blue selections, violet name, amber warnings; `src/ui/theme.h`).
+MISST also adds its own tones, under MENU → TRANSMIT, both sent on the air so the other side hears them:
+
+| Item | Choices | What |
+| --- | --- | --- |
+| ROGER TONE | CLASSIC (stock), MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K | the sound of the roger beep when PTT is let go (ROGER must be ON) |
+| TALK PERM | OFF, TRIPLE, MISST, CHIRP, SINGLE | a talk permit tone after PTT, as on trunked radios: wait for it, then talk |
+
+The tones are in `src/app/app.c` (`ROGER_*`, `TPT_*`: frequency in Hz and length in ms per step), easy to change.
+
 Everything below is the upstream project's README and applies unchanged. The upstream warnings stand: no build is
 known to be safe to flash.
 
