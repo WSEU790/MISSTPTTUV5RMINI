@@ -11,7 +11,7 @@ MISST also adds its own tones, under MENU → TRANSMIT, both sent on the air so 
 | TALK PERM | OFF, TRIPLE, MISST, CHIRP, SINGLE | a talk permit tone after PTT, as on trunked radios: wait for it, then talk |
 
 To build it on Windows: `build-misst.bat` writes `build\misst.ufw` (it says what is missing: the stock file, MSYS2's
-`make`, the pi32v2-llvm toolchain in `..	oolchain\`; full steps in [docs/BUILDING.md](docs/BUILDING.md)).
+`make`, the pi32v2-llvm toolchain in `..\toolchain\`; full steps in [docs/BUILDING.md](docs/BUILDING.md)).
 
 The tones are in `src/app/app.c` (`ROGER_*`, `TPT_*`: frequency in Hz and length in ms per step), easy to change.
 
