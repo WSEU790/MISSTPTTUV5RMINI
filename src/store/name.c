@@ -17,7 +17,7 @@ uint32_t gTestRandom;
 static const char WORDS[] = "BLUEGOLDCOLDFASTWILDCALMKINDLAZYBOLDPINKGRAYIRONWARMTINYLOUDEPIC"
                             "WOLFBEARHAWKLYNXFROGCRABDEERSEALCROWLIONGOATDUCKHAREMOTHTOADSWAN";
 
-char gRadioName[16] = "UV5R-MINI";
+char gRadioName[16] = "MISST";
 
 static uint8_t sum_of(const uint8_t *r)
 {

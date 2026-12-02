@@ -1,3 +1,13 @@
+# MISST for the UV-5R Mini
+
+**MISST** is a build of [Open-UV5R-Mini](https://github.com/MegaTheLEGEND/Open-UV5R-Mini) themed for the
+[MISST](https://misstptt.com) platform: the firmware is called MISST on the radio, and the screens use MISST's
+colours (navy background, slate panels, sky-blue selections, violet name, amber warnings; `src/ui/theme.h`).
+Everything below is the upstream project's README and applies unchanged. The upstream warnings stand: no build is
+known to be safe to flash.
+
+---
+
 # Open-UV5R-Mini
 
 Open-source firmware for the **Baofeng UV-5R Mini** (NRF kind, stock V0.27), written in C and built only with open

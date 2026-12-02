@@ -32,7 +32,7 @@ static uint32_t ticks; /* uptime: if it keeps dropping back to 0, something (the
 
 static void draw_static(void)
 {
-	UI_PrintString("OPEN-UV5R-MINI", 22, 2, YELLOW, BLACK, 1);
+	UI_PrintString("MISST", 49, 2, YELLOW, BLACK, 1);
 	UI_PrintString("KEY TEST", 40, 12, WHITE, BLACK, 1);
 	UI_PrintString("KEY", 4, 28, WHITE, BLACK, 2);
 	UI_PrintString("PTT A", 4, 56, WHITE, BLACK, 1);

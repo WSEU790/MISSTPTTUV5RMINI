@@ -556,7 +556,7 @@ static uint16_t s_tx_s, s_tx_ms;
 static uint16_t s_mo_ms;                 /* Morse: time left in this element */
 static uint8_t  s_mo_ch, s_mo_el;        /* the character, the element in it */
 static bool     s_mo_on;
-static const char MORSE_TEXT[] = "VVV DE OPEN UV5R MINI   ";
+static const char MORSE_TEXT[] = "VVV DE MISST   ";
 #define DOT_MS 80u                       /* 15 words a minute */
 /* letters and digits as dots (1) and dashes (3), most significant first, ended by a 1 bit above them */
 static uint8_t morse_code(char c)
