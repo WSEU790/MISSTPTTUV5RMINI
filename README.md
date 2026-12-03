@@ -14,7 +14,9 @@ To build it on Windows: `build-misst.bat nrf` or `build-misst.bat nrfb`, for you
 `build/misst-<kind>.bin` and, with the stock file in `firmware/`, `build/misst-<kind>.ufw`. It needs MSYS2's `make` and
 the pi32v2-llvm toolchain in `../toolchain/`; full steps in [docs/BUILDING.md](docs/BUILDING.md).
 
-**No MISST build has run on a radio yet**, and the upstream firmware has never run on an NRFB one.
+**Tried on one radio:** an NRFB one (stock V0.04) took MISST build `a8dd373` from the web flasher (MY FILE) and it worked,
+as its owner reported (2026-12-02). What was tried on it feature by feature is not written down yet
+([testing.md](testing.md), section 8). No MISST build has been tried on an NRF radio.
 
 The tones are in `src/app/app.c` (`ROGER_*`, `TPT_*`: frequency in Hz and length in ms per step), easy to change.
 
