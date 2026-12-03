@@ -153,17 +153,29 @@ static bool ptt_id_start(uint8_t bit)
  * other side hears it too. It starts after a short silent lead so their squelch and tone decoder have opened; the mic
  * is out until it ends. Saved in the high nibbles of EXT_SLEEP (roger) and EXT_BSAVE (talk permit). */
 #define T(hz, ms) { hz, ms }
-static const RadioToneStep_t ROGER_STOCK[]  = { T(1000, 40), T(850, 40) };
-static const RadioToneStep_t ROGER_MISST[]  = { T(1047, 50), T(1319, 50), T(1568, 80) };          /* C E G, rising */
-static const RadioToneStep_t ROGER_DOWN[]   = { T(1568, 50), T(1319, 50), T(1047, 80) };          /* G E C, falling */
-static const RadioToneStep_t ROGER_BEEP[]   = { T(1200, 150) };
-static const RadioToneStep_t ROGER_DOUBLE[] = { T(1500, 50), T(0, 40), T(1500, 50) };
-static const RadioToneStep_t ROGER_CHIRP[]  = { T(900, 25), T(1200, 25), T(1500, 25), T(1800, 25), T(2100, 40) };
+static const RadioToneStep_t ROGER_STOCK[]  = { T(1000, 80), T(850, 80) };                        /* stock: 40 ms each, easily missed */
+static const RadioToneStep_t ROGER_MISST[]  = { T(1047, 90), T(1319, 90), T(1568, 140) };         /* C E G, rising */
+static const RadioToneStep_t ROGER_DOWN[]   = { T(1568, 90), T(1319, 90), T(1047, 140) };         /* G E C, falling */
+static const RadioToneStep_t ROGER_BEEP[]   = { T(1200, 200) };
+static const RadioToneStep_t ROGER_DOUBLE[] = { T(1500, 90), T(0, 50), T(1500, 90) };
+static const RadioToneStep_t ROGER_CHIRP[]  = { T(900, 40), T(1200, 40), T(1500, 40), T(1800, 40), T(2100, 80) };
 static const RadioToneStep_t ROGER_K[]      = { T(1000, 180), T(0, 60), T(1000, 60), T(0, 60), T(1000, 180) };   /* Morse K */
-static const RadioToneStep_t TPT_TRIPLE[]   = { T(0, 200), T(1200, 40), T(0, 30), T(1200, 40), T(0, 30), T(1200, 40) };
-static const RadioToneStep_t TPT_MISST[]    = { T(0, 200), T(1568, 50), T(2093, 80) };            /* G C, up */
-static const RadioToneStep_t TPT_CHIRP[]    = { T(0, 200), T(1400, 25), T(1700, 25), T(2000, 25), T(2300, 40) };
-static const RadioToneStep_t TPT_SINGLE[]   = { T(0, 200), T(1000, 120) };
+static const RadioToneStep_t TPT_TRIPLE[]   = { T(0, 250), T(1200, 70), T(0, 40), T(1200, 70), T(0, 40), T(1200, 70) };
+static const RadioToneStep_t TPT_MISST[]    = { T(0, 250), T(1568, 90), T(2093, 140) };           /* G C, up */
+static const RadioToneStep_t TPT_CHIRP[]    = { T(0, 250), T(1400, 40), T(1700, 40), T(2000, 40), T(2300, 80) };
+static const RadioToneStep_t TPT_SINGLE[]   = { T(0, 250), T(1000, 200) };
+/* The two-way radio chirps people know. Pitch and timing as Motorola's trademark applications describe them (Nextel v.
+ * Motorola, TTAB 2008 and 2009): 1800 Hz for 24, 24 off, 24, 24 off, 48 ms, and 911 Hz for 25, 25 off, 25, 25 off, 50 ms. */
+#define NEXTEL_CHIRP T(1800, 24), T(0, 24), T(1800, 24), T(0, 24), T(1800, 48)
+#define MOTO_PERMIT  T(911, 25), T(0, 25), T(911, 25), T(0, 25), T(911, 50)
+/* Nextel's double beep at the end of a transmission, as a hobbyist lists it (RadioReference thread 350968); not official. */
+#define NEXTEL_END   T(2300, 90), T(0, 90), T(2300, 90)
+static const RadioToneStep_t ROGER_NEXTEL[] = { NEXTEL_CHIRP };
+static const RadioToneStep_t ROGER_MOTO[]   = { MOTO_PERMIT };
+static const RadioToneStep_t TPT_NEXTEL[]   = { T(0, 250), NEXTEL_CHIRP };
+static const RadioToneStep_t TPT_MOTO[]     = { T(0, 250), MOTO_PERMIT };
+static const RadioToneStep_t ROGER_NEXTEL2[] = { NEXTEL_END };
+static const RadioToneStep_t TPT_NEXTEL2[]  = { T(0, 250), NEXTEL_END };
 #undef T
 typedef struct {
 	const RadioToneStep_t *steps;
@@ -171,17 +183,19 @@ typedef struct {
 } ToneSeq_t;
 #define SEQ(a) { a, (uint8_t)(sizeof a / sizeof a[0]) }
 static const ToneSeq_t ROGERS[] = { SEQ(ROGER_STOCK), SEQ(ROGER_MISST), SEQ(ROGER_DOWN), SEQ(ROGER_BEEP),
-                                    SEQ(ROGER_DOUBLE), SEQ(ROGER_CHIRP), SEQ(ROGER_K) };
-static const ToneSeq_t TPTS[] = { { 0, 0 }, SEQ(TPT_TRIPLE), SEQ(TPT_MISST), SEQ(TPT_CHIRP), SEQ(TPT_SINGLE) };
+                                    SEQ(ROGER_DOUBLE), SEQ(ROGER_CHIRP), SEQ(ROGER_K),
+                                    SEQ(ROGER_NEXTEL), SEQ(ROGER_MOTO), SEQ(ROGER_NEXTEL2) };   /* saved by number: new ones go last */
+static const ToneSeq_t TPTS[] = { { 0, 0 }, SEQ(TPT_TRIPLE), SEQ(TPT_MISST), SEQ(TPT_CHIRP), SEQ(TPT_SINGLE),
+                                  SEQ(TPT_NEXTEL), SEQ(TPT_MOTO), SEQ(TPT_NEXTEL2) };
 #undef SEQ
-static const char *const L_ROGER[] = { "CLASSIC", "MISST", "FALLING", "BEEP", "DOUBLE", "CHIRP", "MORSE K" };
-static const char *const L_TPT[] = { "OFF", "TRIPLE", "MISST", "CHIRP", "SINGLE" };
+static const char *const L_ROGER[] = { "CLASSIC", "MISST", "FALLING", "BEEP", "DOUBLE", "CHIRP", "MORSE K", "NEXTEL", "MOTOROLA",
+                                       "NEXTEL 2" };
+static const char *const L_TPT[] = { "OFF", "TRIPLE", "MISST", "CHIRP", "SINGLE", "NEXTEL", "MOTOROLA", "NEXTEL 2" };
 #define ROGER_N ((uint8_t)(sizeof ROGERS / sizeof ROGERS[0]))
 #define TPT_N   ((uint8_t)(sizeof TPTS / sizeof TPTS[0]))
 static uint8_t s_roger_tone;             /* ROGER TONE, L_ROGER: 0 = stock's */
 static uint8_t s_tpt_set;                /* TALK PERMIT, L_TPT: 0 = off */
 static const ToneSeq_t *s_tpt;           /* the talk permit tone being sent, or 0 */
-static uint8_t  s_tpt_i;
 static uint16_t s_tpt_ms;
 
 static void tpt_stop(void)
@@ -197,7 +211,6 @@ static bool tpt_start(void)
 	if (s_tpt_set == 0 || s_tpt_set >= TPT_N || !RADIO_TxBeep(TPTS[s_tpt_set].steps[0].hz))
 		return false;
 	s_tpt = &TPTS[s_tpt_set];
-	s_tpt_i = 0;
 	s_tpt_ms = s_tpt->steps[0].ms;
 	return true;
 }
@@ -211,14 +224,11 @@ static bool tpt_tick(void)
 		s_tpt_ms = (uint16_t)(s_tpt_ms - APP_TICK_MS);
 		return true;
 	}
-	if (++s_tpt_i >= s_tpt->n) {
-		tpt_stop();
-		ptt_id_start(1);
-		return false;
-	}
-	s_tpt_ms = s_tpt->steps[s_tpt_i].ms;
-	RADIO_TxBeep(s_tpt->steps[s_tpt_i].hz);
-	return true;
+	/* the rest is over: the tones in one go (a third of a second at most), as the main loop is too uneven for 24 ms steps */
+	RADIO_TxToneSeq(s_tpt->steps + 1, (uint8_t)(s_tpt->n - 1u));
+	s_tpt = 0;
+	ptt_id_start(1);
+	return false;
 }
 
 /* transmit end, the stock order: roger, tail tone, then 400 ms more (sub_01E4DCC2) */

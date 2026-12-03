@@ -564,6 +564,11 @@ Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`)
   images only). Transmit there, from the same source: REG_30 goes over 0x0200, the PA (REG_36) comes 10 ms after the
   carrier, the transmit switch after the PA, the mic gain has 6 bits; on UHF a second radio heard the voice (2026-12-03), VHF not tried, nothing measured. Whether every NRFB radio
   has this chip isn't known. Not checked against the stock file here.
+- **PB9 and the speaker.** An NRFB radio made no sound of its own (beeps, tones: a click), but receive was heard. Receive is the
+  only one that had PB9 on, which we took for the RX LED only; UV-5R_MINI_RADIO_MOD drives it as the speaker's switch, after PB8.
+  `driver/io.c` now has PB9 on with every sound on NRFB. That alone gave a faint, cut sound: the speaker is heard only some time
+  after its switches (50 ms is enough, `amp_ms` in `src/variant.h`; not measured). With that wait, 70 ms key beeps, and the sent
+  tones' local copy through REG_47 = 0x6342, REG_48 = 0xB0A3, beeps, FM radio and tones are clear (one radio, 2026-12-03).
 - **REG_37 differs.** `BK4819_TxRxSwitch` writes 0x1D0F on NRF and 0x9D1F on NRFB (two more bits set).
   `KEYBOARD_Poll` gains a constant 0x309.
 - **Never flash one kind's file on the other.** The update refuses it (MM9PDY), and the settings and the end of the

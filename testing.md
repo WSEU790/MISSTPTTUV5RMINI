@@ -361,14 +361,15 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[x\] NRFB: that build went in over the cable into the running radio (`tools/radio_update.py system --from`)
 - \[x\] NRFB with a BK4829, transmit on UHF (TX LOCK = GMRS): the other radio hears the voice, with a tone set too (2026-12-03)
 - \[x\] NRFB: `=` alone held at power-on opens the menu at REGION, and TX LOCK = GMRS lets it transmit there (2026-12-03)
+- \[x\] NRFB: key beeps (BEEP ON), the FM radio, and the talk permit and roger tones are clear from the speaker, the tones on a second radio too (2026-12-03). Up to `ce3193f` they were a click; with PB9 on, faint and cut; clear with 50 ms for the speaker to wake, and longer tones
 - \[ \] NRFB with a BK4829: transmit on VHF; LOW and HIGH; on frequency and clean (measured)
 - \[ \] The same: CTCSS and DCS each open the other radio, NARROW is not over-deviated, letting PTT go brings receive back at once
 - \[ \] NRFB with a BK4829: AM, USB, the beeps, SPECTRUM, TEXT and APRS (their settings are still the BK4819's)
 - \[ \] NRF: receive and transmit as before (the chip set-up there must not have changed)
 - \[ \] NRFB: a full cable update from MISST's own update mode works (MISST again, or back to stock V0.04)
 - \[ \] The screens use the MISST colours and stay readable in daylight; MENU → ABOUT shows MISST
-- \[ \] TRANSMIT → ROGER TONE: each of CLASSIC, MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K is heard on the other radio when PTT is let go (ROGER on), and locally
-- \[ \] TRANSMIT → TALK PERM: each of TRIPLE, MISST, CHIRP, SINGLE is heard on the other radio after PTT, with CTCSS on the channel too
+- \[ \] TRANSMIT → ROGER TONE (one was heard on NRFB, 2026-12-03): each of CLASSIC, MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K, NEXTEL, MOTOROLA, NEXTEL 2 is heard on the other radio when PTT is let go (ROGER on), and locally
+- \[ \] TRANSMIT → TALK PERM (one was heard on NRFB, 2026-12-03): each of TRIPLE, MISST, CHIRP, SINGLE, NEXTEL, MOTOROLA, NEXTEL 2 is heard on the other radio after PTT, with CTCSS on the channel too
 - \[ \] Talking straight after PTT: the mic comes in when the talk permit tone ends; letting PTT go during it stops it cleanly
 - \[ \] Talk permit with PTT ID (BOT): the tone, then the up code
 - \[ \] ROGER TONE and TALK PERM are kept after switching off and on; SLEEP and BAT SAVE are still as set

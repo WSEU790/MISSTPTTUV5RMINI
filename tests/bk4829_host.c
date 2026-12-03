@@ -14,6 +14,7 @@
 
 /* ---- the chip at the end of the bus */
 static uint16_t regs[128], chip_id;
+static bool amp, led_rx;
 static struct { uint8_t r; uint16_t v; } log_[512];
 static unsigned n_log;
 static bool scn = true, sck, sda, out_bit;
@@ -35,7 +36,11 @@ void GPIO_Write(uint8_t pin, bool on)
 			chip_write((uint8_t)(sh >> 16 & 0x7F), (uint16_t)sh);
 		if (!on) { bits = 0; sh = 0; }
 		scn = on;
-	} else if (pin == PIN_BK4819_SDATA)
+	} else if (pin == PIN_SPEAKER_AMP)
+		amp = on;
+	else if (pin == PIN_LED_RX)
+		led_rx = on;
+	else if (pin == PIN_BK4819_SDATA)
 		sda = on;
 	else if (pin == PIN_BK4819_SCK) {
 		if (on && !sck && !scn) {
@@ -62,11 +67,12 @@ void GPIO_SetPullUp(uint8_t pin, bool on) { (void)pin; (void)on; }
 void GPIO_SetInput(uint8_t pin) { (void)pin; }
 void GPIO_SetOutput(uint8_t pin) { (void)pin; }
 
-static bool amp, led_tx;
-void IO_Init(void) {}
-void IO_Amp(uint8_t who, bool on) { (void)who; amp = on; }
-void IO_LedRx(bool on) { (void)on; }
-void IO_LedTx(bool on) { led_tx = on; }
+/* driver/io.c is the real one: the speaker pins, and the TX LED in the power domain's registers */
+/* driver/io.c is the real one; the TX LED is in the power domain's registers (tests/bk4829_host.py) */
+static uint8_t p33[256];
+#define led_tx ((p33[P33_PR_OUT & 255] >> LED_TX_PR_BIT & 1) != 0)
+uint8_t P33_Read(uint16_t a) { return p33[a & 255]; }
+void P33_Write(uint16_t a, uint8_t v) { p33[a & 255] = v; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_DelayMs(uint32_t ms) { if (n_log < 512) { log_[n_log].r = 0xFF; log_[n_log].v = (uint16_t)ms; n_log++; } }
 static uint32_t clk;
@@ -144,8 +150,9 @@ static void run(uint16_t id, uint32_t f, bool b29)
 		CHECK(sw > p, "the switch after the power (%d, %d)", sw, p);
 		for (int i = 0; i < p; i++)
 			CHECK(log_[i].r != 0x33 || !(log_[i].v & 0x18), "no transmit switch before the power");
-		CHECK(regs[0x52] == 0x028F && !(regs[0x50] & 0x8000), "tail bits %04X, not muted", regs[0x52]);
-		CHECK(find(0, 0x50, 0x3B20) < 0, "REG_50 only by its mute bit");
+		CHECK(regs[0x52] == 0x028F, "tail bits %04X", regs[0x52]);
+		for (unsigned i = 0; i < n_log; i++)
+			CHECK(log_[i].r != 0x50, "REG_50 left alone");
 	} else {
 		CHECK(regs[0x52] == 0x028F && regs[0x50] == 0x3B20, "as it was: REG_52, REG_50");
 		CHECK(find(0, 0xFF, 10) < 0, "as it was: no wait");
@@ -157,11 +164,18 @@ static void run(uint16_t id, uint32_t f, bool b29)
 	CHECK(regs[0x30] == 0xC3FA && regs[0x71] == 10324, "tone 1 on the air: %04X %u", regs[0x30], regs[0x71]);
 	CHECK(regs[0x70] == (b29 ? 0xBC00 : 0xE0E0), "tone generator %04X", regs[0x70]);
 	CHECK((find(0, 0x30, 0) >= 0) == !b29, "carrier kept");
+	CHECK(amp && led_rx == gVariant.pb9_speaker, "heard here too: PB8 %d PB9 %d", amp, led_rx);
+	CHECK(regs[0x47] == (b29 ? 0x6342 : 0x6140) && regs[0x48] == (b29 ? 0xB0A3 : 0xB8A2), "heard here: %04X %04X", regs[0x47], regs[0x48]);
 	RADIO_TxBeep(0);
 	CHECK(regs[0x71] == 0, "a rest");
 	RADIO_TxToneOff();
 	CHECK(regs[0x30] == 0xC1FE && regs[0x70] == 0 && regs[0x71] == 0 && !amp, "voice again");
 	CHECK(regs[0x36] == pa, "the power as before");
+	n_log = 0;
+	RADIO_Roger();
+	on = find(0, 0x71, 10324);
+	CHECK(on > 0 && (find(0, 0xFF, 50) >= 0 && find(0, 0xFF, 50) < on) == (gVariant.amp_ms != 0), "the speaker awake before the roger");
+	CHECK(regs[0x47] == (b29 ? 0x6042 : 0x6040) && !amp, "quiet again");
 
 	/* key up */
 	n_log = 0;
@@ -174,10 +188,29 @@ static void run(uint16_t id, uint32_t f, bool b29)
 	CHECK(regs[0x36] == (b29 ? 0x0022 : 0x007F), "REG_36 after transmit %04X", regs[0x36]);
 }
 
+/* a beep or the FM radio: PB8, and PB9 with it on NRFB; the RX LED by itself as ever */
+static void speaker(void)
+{
+	bool s = gVariant.pb9_speaker;
+
+	IO_Init();
+	IO_Amp(AUDIO_BEEP, true);
+	CHECK(amp && led_rx == s, "beep");
+	IO_LedRx(true);
+	IO_Amp(AUDIO_BEEP, false);
+	CHECK(!amp && led_rx, "the LED stays");
+	IO_Amp(AUDIO_FM, true);
+	IO_LedRx(false);
+	CHECK(amp && led_rx == s, "a sound goes on after the LED");
+	IO_Amp(AUDIO_FM, false);
+	CHECK(!amp && !led_rx, "all off");
+}
+
 int main(void)
 {
 	bool nrfb = gVariant.bk4829;
 
+	speaker();
 	run(0x4829, 14552000u, nrfb);
 	run(0x4829, 44600000u, nrfb);
 	run(0x4819, 14552000u, false);

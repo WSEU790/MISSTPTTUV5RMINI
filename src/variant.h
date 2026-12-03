@@ -10,6 +10,7 @@
  *   - the internal flash's VM area (settings store; the update loader is parked at its top, update/update.h);
  *   - BK4819 REG_37 (the TX/RX switch and init): all three stock writes;
  *   - the RF chip's set-up, when the chip says it is a BK4829 (driver/bk4819.c);
+ *   - PB9: on NRFB there is no sound from the speaker without it;
  *   - the mic sensitivity calibration byte (external 0xF210): 5 bits on V0.27, 6 on V0.04. */
 #ifndef VARIANT_H
 #define VARIANT_H
@@ -23,6 +24,8 @@ typedef struct {
 	uint32_t    vm_end;
 	uint16_t    reg37;      /* BK4819 REG_37 */
 	uint8_t     mic_mask;   /* of the calibration byte at external flash 0xF210 */
+	bool        pb9_speaker; /* PB9 switches the speaker too, not only the RX LED (driver/io.c) */
+	uint8_t     amp_ms;     /* from the speaker's switches on until it can be heard */
 	bool        bk4829;     /* the RF chip may be a BK4829: BK4819_Init asks it (REG_00) */
 } Variant_t;
 

@@ -3,6 +3,7 @@
 #include "app/apps.h"
 #include "bsp/ac695n.h"
 #include "driver/io.h"
+#include "variant.h"
 #include "driver/irq.h"
 #include "driver/system.h"
 #include "driver/uart.h"
@@ -1236,6 +1237,7 @@ static const int16_t BEEP_SIN[32] = {
 	0, -2341, -4592, -6667, -8485, -9978, -11087, -11769, -12000, -11769, -11087, -9978, -8485, -6667, -4592, -2341
 };
 static uint32_t s_bph, s_bstep, s_bleft;    /* phase, phase step a sample (2^32 = one cycle), samples of tone left */
+static uint32_t s_blead;                    /* samples of silence before it, while the speaker wakes (variant.h, amp_ms) */
 static uint16_t s_bms;                      /* ms the amp stays on */
 
 static void beep_fill(void)
@@ -1244,7 +1246,10 @@ static void beep_fill(void)
 
 	while ((DAC_SWN & 0xFFFFu) >= 32u) {
 		for (unsigned i = 0; i < 32u; i++) {
-			if (s_bleft) {
+			if (s_blead) {
+				b[i] = 0;
+				s_blead--;
+			} else if (s_bleft) {
 				b[i] = BEEP_SIN[s_bph >> 27];
 				s_bph += s_bstep;
 				s_bleft--;
@@ -1262,7 +1267,7 @@ bool FMRX_BeepPrepare(void)
 	if (!FMRX_Open(0, FMRX_DAC))
 		return false;
 	s_beep = true;
-	s_bleft = 0;
+	s_bleft = s_blead = 0;
 	s_bms = 0;
 	IO_Amp(AUDIO_FM, false);             /* the amp only while a beep plays */
 	beep_fill();
@@ -1283,10 +1288,15 @@ bool FMRX_Beep(uint16_t hz, uint16_t ms)
 		return false;                    /* the FM radio has the DAC */
 	if (!FMRX_BeepPrepare())
 		return false;
+	uint32_t lead = s_bms ? 0 : gVariant.amp_ms;     /* on already from the beep before */
+
+	if (gVariant.amp_ms && ms < 70u)
+		ms = 70;                         /* shorter ones are hardly heard there */
+	s_blead = lead * (DAC_RATE / 1000u);
 	s_bph = 0;
 	s_bstep = (uint32_t)hz * 89478u + (uint32_t)hz * 485u / 1000u;   /* hz * 2^32 / 48000 */
 	s_bleft = (uint32_t)ms * (DAC_RATE / 1000u);
-	s_bms = (uint16_t)(ms + BEEP_TAIL_MS);
+	s_bms = (uint16_t)(lead + ms + BEEP_TAIL_MS);
 	IO_Amp(AUDIO_BEEP, true);
 	beep_fill();
 	return true;

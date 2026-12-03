@@ -7,8 +7,8 @@ MISST also adds its own tones, under MENU → TRANSMIT, both sent on the air so 
 
 | Item | Choices | What |
 | --- | --- | --- |
-| ROGER TONE | CLASSIC (stock), MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K | the sound of the roger beep when PTT is let go (ROGER must be ON) |
-| TALK PERM | OFF, TRIPLE, MISST, CHIRP, SINGLE | a talk permit tone after PTT, as on trunked radios: wait for it, then talk |
+| ROGER TONE | CLASSIC (stock), MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K, NEXTEL, MOTOROLA, NEXTEL 2 | the sound of the roger beep when PTT is let go (ROGER must be ON) |
+| TALK PERM | OFF, TRIPLE, MISST, CHIRP, SINGLE, NEXTEL, MOTOROLA, NEXTEL 2 | a talk permit tone after PTT, as on trunked radios: wait for it, then talk |
 
 To build it on Windows: `build-misst.bat nrf` or `build-misst.bat nrfb`, for your kind of radio, writes
 `build/misst-<kind>.bin` and, with the stock file in `firmware/`, `build/misst-<kind>.ufw`. It needs MSYS2's `make` and
@@ -17,8 +17,12 @@ the pi32v2-llvm toolchain in `../toolchain/`; full steps in [docs/BUILDING.md](d
 **Tried on one radio:** an NRFB one (stock V0.04). Build `a8dd373` started but received nothing: that radio's RF chip is a
 BK4829, set up as a BK4819. With the BK4829's own set-up (a build without transmit, put in over the cable as a system patch)
 it receives on VHF and UHF (2026-12-02), and the next build transmits: voice heard on a second radio on UHF, with a tone set
-too (2026-12-03, its owner's report). Not measured, and VHF transmit is not tried ([testing.md](testing.md), section 8). **Don't use `a8dd373` or older on an NRFB radio.** No MISST build has been tried on an
+too, and the beeps, FM radio, roger and talk permit tones are clear (2026-12-03, its owner's report). Not measured, and VHF transmit is not tried ([testing.md](testing.md), section 8). **Don't use `a8dd373` or older on an NRFB radio.** No MISST build has been tried on an
 NRF radio.
+
+NEXTEL is the Direct Connect style chirp (1800 Hz), MOTOROLA the talk permit style one (911 Hz),
+NEXTEL 2 the end of call style double beep (2300 Hz, "beep beep"). MISST has nothing to do with
+either company; the names only say what the tones are like.
 
 The tones are in `src/app/app.c` (`ROGER_*`, `TPT_*`: frequency in Hz and length in ms per step), easy to change.
 

@@ -6,6 +6,7 @@
 #include "radio/txlock.h"
 #include "board.h"
 #include "driver/bk4819.h"
+#include "variant.h"
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/system.h"
@@ -912,6 +913,8 @@ bool RADIO_TxBeep(uint16_t hz)
 
 void RADIO_TxToneSeq(const RadioToneStep_t *steps, uint8_t n)
 {
+	if (gVariant.amp_ms && !s_txseq && RADIO_TxBeep(0))          /* a rest until the speaker here is awake */
+		SYSTEM_DelayMs(gVariant.amp_ms);
 	for (uint8_t i = 0; i < n; i++) {
 		if (!RADIO_TxBeep(steps[i].hz))
 			return;

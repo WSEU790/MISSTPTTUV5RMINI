@@ -23,8 +23,15 @@ void GPIO_ConfigInput(uint8_t pin, bool pull_up);
 void GPIO_SetPullUp(uint8_t pin, bool on);
 void GPIO_SetInput(uint8_t pin);
 void GPIO_SetOutput(uint8_t pin);
+#define P33_Read  p33_read_hw
+#define P33_Write p33_write_hw
+#include "bsp/ac695n.h"
+#undef P33_Read
+#undef P33_Write
+uint8_t P33_Read(uint16_t reg);
+void P33_Write(uint16_t reg, uint8_t val);
 '''
-SRC = ['driver/bk4819.c', 'radio/radio.c', 'radio/txlock.c', 'radio/tones.c', 'radio/ax25.c', 'store/calib.c']
+SRC = ['driver/bk4819.c', 'driver/io.c', 'radio/radio.c', 'radio/txlock.c', 'radio/tones.c', 'radio/ax25.c', 'store/calib.c']
 
 
 def main():
@@ -36,8 +43,8 @@ def main():
     rc = 0
     for kind in ('nrf', 'nrfb'):
         exe = os.path.join(out, 'bk4829_host_%s%s' % (kind, '.exe' if os.name == 'nt' else ''))
-        subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-DRADIO_ENABLE_TX=1', '-include', pins,
-                        '-I', os.path.join(ROOT, 'src'), os.path.join(ROOT, 'tests', 'bk4829_host.c')]
+        subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-DRADIO_ENABLE_TX=1', '-I', os.path.join(ROOT, 'src'), '-include', pins,
+                        os.path.join(ROOT, 'tests', 'bk4829_host.c')]
                        + [os.path.join(ROOT, 'src', *s.split('/')) for s in SRC]
                        + [os.path.join(ROOT, 'src', 'variant', kind + '.c'), '-o', exe], check=True)
         rc |= subprocess.run([exe]).returncode

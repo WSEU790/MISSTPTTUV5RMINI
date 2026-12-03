@@ -11,6 +11,8 @@ const Variant_t gVariant = {
 	.vm_end   = 0xFD000u,
 	.reg37    = 0x9D1Fu,
 	.mic_mask = 0x3Fu,
+	.pb9_speaker = true,
+	.amp_ms   = 50,
 	.bk4829   = true,
 };
 

@@ -472,8 +472,9 @@ void BK4819_TxMonitor(bool on)
 		BK4819_WriteRegister(BK4819_REG_30, 0x0000);
 	BK4819_WriteRegister(BK4819_REG_30, on ? 0xC3FA : 0xC1FE);
 	if (on) {
-		BK4819_SetAF(BK4819_AF_FM);
-		BK4819_WriteRegister(BK4819_REG_48, 0xB8A2);
+		/* a BK4829: the tone generator's own way out and the level its key beeps have on NRFB (0x6342, 0xB0A3) */
+		BK4819_SetAF(gBk4829 ? BK4819_AF_BEEP : BK4819_AF_FM);
+		BK4819_WriteRegister(BK4819_REG_48, gBk4829 ? 0xB0A3 : 0xB8A2);
 	} else
 		BK4819_SetAF(BK4819_AF_MUTE);
 }
@@ -524,10 +525,11 @@ void BK4819_SetMicGain(uint8_t gain)
 
 void BK4819_TxMute(bool on)
 {
-	if (gBk4829) {                        /* only the mute bit: what the other bits are there isn't known */
-		BK4819_WriteRegister(BK4819_REG_50, (uint16_t)((BK4819_ReadRegister(BK4819_REG_50) & 0x7FFFu) | (on ? 0x8000u : 0)));
+	static bool was;
+
+	if (gBk4829 && on == was)             /* a BK4829 reads 0 here, so its reset value is left alone until a mute */
 		return;
-	}
+	was = on;
 	BK4819_WriteRegister(BK4819_REG_50, on ? 0xBB20 : 0x3B20);
 }
 
