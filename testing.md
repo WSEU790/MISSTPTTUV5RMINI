@@ -359,8 +359,10 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[x\] NRFB, the same build: PTT-A + `=` at power-on shows `UPDATE...` (2026-12-02)
 - \[x\] NRFB with a BK4829 (REG_00 reads 4829, seen over the cable): receives on UHF and VHF with the chip's own set-up, build without transmit; `a8dd373` received nothing (2026-12-02)
 - \[x\] NRFB: that build went in over the cable into the running radio (`tools/radio_update.py system --from`)
-- \[ \] NRFB with a BK4829, **transmit, first time**: into a dummy load, LOW, on a frequency you may use: the other radio hears the voice clearly, on frequency; then HIGH; then VHF and UHF
-- \[ \] The same: CTCSS and DCS open the other radio, NARROW is not over-deviated, letting PTT go brings receive back at once
+- \[x\] NRFB with a BK4829, transmit on UHF (TX LOCK = GMRS): the other radio hears the voice, with a tone set too (2026-12-03)
+- \[x\] NRFB: `=` alone held at power-on opens the menu at REGION, and TX LOCK = GMRS lets it transmit there (2026-12-03)
+- \[ \] NRFB with a BK4829: transmit on VHF; LOW and HIGH; on frequency and clean (measured)
+- \[ \] The same: CTCSS and DCS each open the other radio, NARROW is not over-deviated, letting PTT go brings receive back at once
 - \[ \] NRFB with a BK4829: AM, USB, the beeps, SPECTRUM, TEXT and APRS (their settings are still the BK4819's)
 - \[ \] NRF: receive and transmit as before (the chip set-up there must not have changed)
 - \[ \] NRFB: a full cable update from MISST's own update mode works (MISST again, or back to stock V0.04)
