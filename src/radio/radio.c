@@ -79,7 +79,7 @@ bool RADIO_IsAm(void)
 }
 
 /* ------------------------------------------------------------------------------------------- sub-audio */
-static void css_set(uint16_t tone)
+static void css_set(uint16_t tone, bool tx)
 {
 	switch (TONE_Kind(tone)) {
 	case TONE_CTCSS:
@@ -87,7 +87,7 @@ static void css_set(uint16_t tone)
 		break;
 	case TONE_DCS_N:
 	case TONE_DCS_I:
-		BK4819_SetDcs(TONE_Golay(TONE_DcsCode(tone)), TONE_Kind(tone) == TONE_DCS_I, CALIB_DcsLevel());
+		BK4819_SetDcs(TONE_Golay(TONE_DcsCode(tone)), TONE_Kind(tone) == TONE_DCS_I, CALIB_DcsLevel(), tx);
 		break;
 	default:
 		BK4819_CssOff();
@@ -227,7 +227,7 @@ void RADIO_Apply(void)
 	BK4819_SetPa(0, 0);
 	gVfo.rx_tone = TONE_Normalise(gVfo.rx_tone);
 	gVfo.tx_tone = TONE_Normalise(gVfo.tx_tone);
-	css_set(gVfo.rx_tone);
+	css_set(gVfo.rx_tone, false);
 	s_tone_count = s_tone_miss = 0;
 	s_tone_heard = gVfo.rx_tone == 0;
 	BK4819_RxOn();
@@ -531,7 +531,7 @@ bool RADIO_ProbeWatch(void)
 		s_probe_band = band_of(gVfo.freq);
 		BK4819_SetFrequency(gVfo.freq);
 		BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
-		css_set(tone);
+		css_set(tone, false);
 		BK4819_RxOn();
 		s_rx_asleep = false;
 		squelch_levels();
@@ -782,7 +782,7 @@ bool RADIO_StartTx(void)
 		front_end_off();
 	else
 		front_end(band_of(tx_freq()), true);
-	css_set(gVfo.tx_tone);
+	css_set(gVfo.tx_tone, true);
 	BK4819_SetMicGain(CALIB_MicGain());
 	BK4819_TxMute(false);
 	BK4819_TxOn();

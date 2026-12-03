@@ -564,6 +564,9 @@ Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`)
   images only). Transmit there, from the same source: REG_30 goes over 0x0200, the PA (REG_36) comes 10 ms after the
   carrier, the transmit switch after the PA, the mic gain has 6 bits; on UHF a second radio heard the voice (2026-12-03), VHF not tried, nothing measured. Whether every NRFB radio
   has this chip isn't known. Not checked against the stock file here.
+- **DCS is sent the other way round on a BK4829.** REG_51 bit 13 set is the normal code there (the UV-K1 open firmware,
+  armel/uv-k1-k5v3-firmware-custom, writes 0xA033; the UV-K5 one 0x8033 on a BK4819). With it clear, a second radio heard a
+  NRFB radio with its tone off and not with the same code set, D315N; with it set, it does (2026-12-03). Only transmit is changed; receive is as it was.
 - **PB9 and the speaker.** An NRFB radio made no sound of its own (beeps, tones: a click), but receive was heard. Receive is the
   only one that had PB9 on, which we took for the RX LED only; UV-5R_MINI_RADIO_MOD drives it as the speaker's switch, after PB8.
   `driver/io.c` now has PB9 on with every sound on NRFB. That alone gave a faint, cut sound: the speaker is heard only some time

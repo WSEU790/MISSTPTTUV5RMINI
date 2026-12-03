@@ -362,9 +362,13 @@ void BK4819_SetCtcss(uint16_t tenths, uint8_t level)
 
 /* Sub-audio, DCS, as stock sub_01E4D880: REG_51 = 0x8000 (normal) or 0xA000 (inverted) | level (calibration
  * 0xF212, bit 7 cleared), REG_07 = 2775, then the 23-bit word in two halves through REG_08. Receive: REG_0C bit 14
- * (normal) or 15 (inverted) says the code is heard. */
-void BK4819_SetDcs(uint32_t word, bool inverted, uint8_t level)
+ * (normal) or 15 (inverted) says the code is heard. A BK4829 sends the other way round: bit 13 set is the normal code
+ * there (the UV-K1 open firmware writes 0xA033 for it, the UV-K5 one 0x8033 on a BK4819). Without that a second radio
+ * heard a NRFB radio with its tone off, and not with the same DCS code set (2026-12-03). */
+void BK4819_SetDcs(uint32_t word, bool inverted, uint8_t level, bool tx)
 {
+	if (gBk4829 && tx)
+		inverted = !inverted;
 	BK4819_WriteRegister(BK4819_REG_51, (uint16_t)((inverted ? 0xA000u : 0x8000u) | (level & 0x7Fu)));
 	BK4819_WriteRegister(BK4819_REG_07, 2775);
 	BK4819_WriteRegister(BK4819_REG_08, (uint16_t)(word & 0xFFFu));

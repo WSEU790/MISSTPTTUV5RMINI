@@ -363,6 +363,8 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[x\] NRFB: `=` alone held at power-on opens the menu at REGION, and TX LOCK = GMRS lets it transmit there (2026-12-03)
 - \[x\] NRFB: key beeps (BEEP ON), the FM radio, and the talk permit and roger tones are clear from the speaker, the tones on a second radio too (2026-12-03). Up to `ce3193f` they were a click; with PB9 on, faint and cut; clear with 50 ms for the speaker to wake, and longer tones
 - \[ \] NRFB with a BK4829: transmit on VHF; LOW and HIGH; on frequency and clean (measured)
+- \[x\] NRFB with a BK4829: DCS D315N opens the other radio set to the same code, on 467.650 (2026-12-03). Up to `50b4fd8` it did not: it was sent inverted
+- \[ \] The same: an inverted code (D315I), and a repeater that wants DCS
 - \[ \] The same: CTCSS and DCS each open the other radio, NARROW is not over-deviated, letting PTT go brings receive back at once
 - \[ \] NRFB with a BK4829: AM, USB, the beeps, SPECTRUM, TEXT and APRS (their settings are still the BK4819's)
 - \[ \] NRF: receive and transmit as before (the chip set-up there must not have changed)

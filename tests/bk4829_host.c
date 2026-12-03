@@ -6,6 +6,7 @@
 #include <string.h>
 #include "radio/radio.h"
 #include "radio/txlock.h"
+#include "radio/tones.h"
 #include "store/calib.h"
 #include "board.h"
 #include "driver/bk4819.h"
@@ -206,6 +207,70 @@ static void speaker(void)
 	CHECK(!amp && !led_rx, "all off");
 }
 
+/* a GMRS repeater: received on 462.650 MHz, sent on 467.650 with a tone, and back. The frequency must be in the chip
+ * before the carrier goes on (REG_30, which makes it calibrate), and nothing may put the other one back meanwhile. */
+static void repeater(uint16_t id)
+{
+	static uint8_t cal[CALIB_LEN];
+	const uint32_t rx = 46265000u, tx = 46765000u;
+	int f, on;
+
+	chip_id = id;
+	memset(regs, 0, sizeof regs);
+	regs[0] = id; regs[0x40] = 0x3000; regs[0x52] = 0xE28F;
+	memset(cal, 0x60, sizeof cal);
+	cal[0x211] = 0x4A;
+	CALIB_Set(cal);
+	BK4819_Init();
+	RADIO_Init();
+	TXLOCK_Set(TXL_LOCAL, REGION_US);
+	gVfo.freq = rx;
+	gVfo.tx_freq = tx;
+	gVfo.mod = MOD_FM;
+	gVfo.power = POWER_LOW;
+	gVfo.rx_tone = 0;
+	gVfo.tx_tone = 1413;                 /* 141.3 Hz */
+	RADIO_Apply();
+	CHECK((regs[0x38] | (uint32_t)regs[0x39] << 16) == rx && regs[0x51] == 0, "repeater: receive");
+	n_log = 0;
+	CHECK(RADIO_StartTx(), "repeater: refused: %s", RADIO_TxRefusal());
+	f = find(0, 0x39, (uint16_t)(tx >> 16));
+	on = find(0, 0x30, 0xC1FE);
+	CHECK(f >= 0 && on > f && find(0, 0x38, (uint16_t)tx) < on, "repeater: the frequency before the carrier");
+	CHECK(regs[0x51] == 0x904A && find(0, 0x07, 2917) >= 0, "repeater: its tone %04X", regs[0x51]);
+	RADIO_TxBeep(1000);
+	RADIO_TxToneOff();
+	RADIO_Tick();
+	RADIO_Apply();
+	RADIO_Beep(1000, 40);
+	CHECK((regs[0x38] | (uint32_t)regs[0x39] << 16) == tx, "repeater: still on its input");
+	CHECK(regs[0x51] == 0x904A && regs[0x30] == 0xC1FE, "repeater: still with its tone");
+	RADIO_EndTx();
+	CHECK((regs[0x38] | (uint32_t)regs[0x39] << 16) == rx && regs[0x51] == 0, "repeater: listening again");
+
+	/* DCS, normal and inverted (315, as a repeater here wants it): a BK4829 sends it with REG_51 bit 13 the other way
+	 * round, and listens as a BK4819 does */
+	for (int inv = 0; inv < 2; inv++) {
+		uint16_t n = (uint16_t)(54 + 105 * inv), on51 = (uint16_t)((inv != gBk4829 ? 0xA000 : 0x8000) | 0x60);
+		CHECK(TONE_DcsCode(n) == 0315, "the test's code");
+		gVfo.rx_tone = gVfo.tx_tone = n;
+		RADIO_Apply();
+		CHECK(regs[0x51] == ((inv ? 0xA000 : 0x8000) | 0x60), "DCS %d: receive %04X", inv, regs[0x51]);
+		n_log = 0;
+		CHECK(RADIO_StartTx(), "DCS: transmit starts");
+		CHECK(regs[0x51] == on51, "DCS %d: sent %04X", inv, regs[0x51]);
+		CHECK(find(0, 0x07, 2775) >= 0 && find(0, 0x08, (uint16_t)(TONE_Golay(0315) & 0xFFF)) >= 0, "DCS: the code");
+		RADIO_TxBeep(1000);
+		RADIO_TxToneOff();
+		CHECK(regs[0x51] == on51, "DCS: kept through a beep");
+		RADIO_EndTx();
+		CHECK(regs[0x51] == ((inv ? 0xA000 : 0x8000) | 0x60), "DCS %d: receive again %04X", inv, regs[0x51]);
+	}
+	gVfo.tx_freq = 0;
+	gVfo.tx_tone = gVfo.rx_tone = 0;
+	TXLOCK_Set(TXL_HAM, REGION_US);
+}
+
 int main(void)
 {
 	bool nrfb = gVariant.bk4829;
@@ -216,6 +281,8 @@ int main(void)
 	run(0x4819, 14552000u, false);
 	run(0x4819, 44600000u, false);
 	run(0x0000, 44600000u, false);
+	repeater(0x4829);
+	repeater(0x4819);
 	printf("bk4829_host (%s): %s\n", gVariant.target, fails ? "FAILED" : "all passed");
 	return fails != 0;
 }
