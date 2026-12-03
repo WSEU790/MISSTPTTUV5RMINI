@@ -38,12 +38,14 @@ def main():
     ap.add_argument('--dir', default=os.path.join(ROOT, 'build', 'fw'))
     ap.add_argument('--tools', default='E:/toolchains/pi32v2-llvm/bin')
     ap.add_argument('--patch', action='store_true')
+    ap.add_argument('--to', help='with --patch: the image to patch to, instead of the made-up change (its .elf is the one in --dir)')
     ap.add_argument('--held', action='store_true')
     ap.add_argument('--equals', action='store_true')
     ap.add_argument('--ticks', type=int, default=3)
     ap.add_argument('--serve', action='store_true')
     ap.add_argument('--bt', action='store_true', help='with --serve: Bluetooth goes on and off, with nothing behind it')
     ap.add_argument('--ext')
+    ap.add_argument('--rf', type=lambda x: int(x, 16), default=0, help='what the RF chip says it is (REG_00), hex: 4829 = a BK4829')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
@@ -78,7 +80,7 @@ def main():
         new[24:32] = b'PATCHED!'                      # its build name, and what follows the image: nothing that runs
         for at in range(end, P.SYS_LEN - 64, 0x400):
             new[at:at + 64] = b'PATCHED!' * 8
-        want = bytes(new[:P.SYS_LEN])
+        want = P.system_of(open(a.to, 'rb').read()) if a.to else bytes(new[:P.SYS_LEN])
         data, i = P.make(old, want)
         fl = lambda x: x - 0x01E00000 + APP
         h = struct.pack('<8I', 0x314A554F, i['layout'], i['kind'], i['steps'], i['len'], i['crc'], i['old'], i['new']) + bytes(28)
@@ -247,6 +249,9 @@ def main():
                         return b[0]
                     p.read_hooks[0x1E3104] = adc
                     line = ''
+                if line.startswith('REGS'):      # the RF chip's registers as written, as an event line
+                    print('#regs ' + ' '.join('%02x=%04x' % x for x in sorted(bk.items())), flush=True)
+                    line = ''
                 if line.startswith('DTMF '):     # DTMF D123D: heard, while there is a signal
                     dtmf[:] = ['0123456789ABCD*#'.index(x) for x in line[5:].strip()]
                     line = ''
@@ -297,7 +302,7 @@ def main():
                          ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('malloc', lambda c: ret(0x4000)),
                          ('free', lambda c: ret())):
                 m.observe[sysm[n]] = f
-        bk = {}
+        bk = {0: a.rf}
         slept = [0]                              # ms waited with the transmitter on (REG_30) since the last packet
         if 'SYSTEM_DelayMs' in sysm:
             def delay_ms(c):

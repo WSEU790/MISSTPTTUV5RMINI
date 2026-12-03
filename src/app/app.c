@@ -3611,11 +3611,13 @@ void APP_Init(void)
 	start_from_stock();
 	{
 		/* "LOAD S1 V1 X1": settings log, VFO log, our extra bytes (channel numbers, volume) found at start-up */
-		static char m[] = "LOAD S0 V0 X0";
-		m[6] = gStock.have_settings ? '1' : '0';
-		m[9] = gStock.have_vfo ? '1' : '0';
-		m[12] = ext_ok() ? '1' : '0';
-		note(s_xf_ok ? m : "NO EXT FLASH", s_xf_ok ? COLOR_DIM : COLOR_TX);
+		static char m[] = "RF0000 S0 V0 X0", nf[] = "RF0000 NO EXT FLASH";    /* RF: what the RF chip calls itself */
+		m[8] = gStock.have_settings ? '1' : '0';
+		m[11] = gStock.have_vfo ? '1' : '0';
+		m[14] = ext_ok() ? '1' : '0';
+		for (unsigned i = 0; i < 4u; i++)
+			m[2 + i] = nf[2 + i] = "0123456789ABCDEF"[gBk4819Id >> (12u - 4u * i) & 15u];
+		note(s_xf_ok ? m : nf, s_xf_ok ? COLOR_DIM : COLOR_TX);
 		if (CRASH_Safe())                /* restarted early twice in a row: nothing starts by itself this time */
 			note("SAFE START", COLOR_TX);
 		else if (CRASH_Restarted())

@@ -9,10 +9,12 @@
  * at the same external-flash addresses (Codeplug Studio traced them on V0.04). What differs:
  *   - the internal flash's VM area (settings store; the update loader is parked at its top, update/update.h);
  *   - BK4819 REG_37 (the TX/RX switch and init): all three stock writes;
+ *   - the RF chip's set-up, when the chip says it is a BK4829 (driver/bk4819.c);
  *   - the mic sensitivity calibration byte (external 0xF210): 5 bits on V0.27, 6 on V0.04. */
 #ifndef VARIANT_H
 #define VARIANT_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct {
@@ -21,6 +23,7 @@ typedef struct {
 	uint32_t    vm_end;
 	uint16_t    reg37;      /* BK4819 REG_37 */
 	uint8_t     mic_mask;   /* of the calibration byte at external flash 0xF210 */
+	bool        bk4829;     /* the RF chip may be a BK4829: BK4819_Init asks it (REG_00) */
 } Variant_t;
 
 extern const Variant_t gVariant;

@@ -42,6 +42,8 @@ typedef enum { BK4819_TONE_OFF = 0, BK4819_TONE_CTCSS, BK4819_TONE_DCS_N, BK4819
 #define BK4819_GPIO_TX_UHF 0x10u
 #define BK4819_GPIO_RX_UHF 0x20u
 
+extern uint16_t gBk4819Id;   /* REG_00 as BK4819_Init found it: 0x4829 = a BK4829 */
+extern bool gBk4829;         /* it is, on a kind of radio that has one: its own set-up, receive and transmit */
 void     BK4819_Init(void);
 uint16_t BK4819_ReadRegister(uint8_t reg);
 void     BK4819_WriteRegister(uint8_t reg, uint16_t value);

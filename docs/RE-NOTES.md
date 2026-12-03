@@ -558,7 +558,13 @@ Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`)
   `BK4819_GetCxCSSScanResult`, `BOOT_CheckSpecialMode`, `UI_FramebufferPut`.
 - **The same board, as far as the code shows.** `BOARD_Init` has the same instructions; only RAM offsets differ by
   1–4 bytes. The keypad and BK4819 pins are the same.
-- **One BK4819 setting differs.** `BK4819_TxRxSwitch` writes 0x1D0F on NRF and 0x9D1F on NRFB (two more bits set).
+- **The RF chip can be another one.** An NRFB radio (stock V0.04) answered REG_00 = 0x4829 over the cable (2026-12-02): a
+  BK4829. With the BK4819's set-up it received nothing; with the values the UV-5R_MINI_RADIO_MOD project lists from stock
+  V0.04 (0x01E470D0..0x01E47250) it receives on VHF and UHF. `BK4819_Init` asks the chip and has both (`gBk4829`, NRFB
+  images only). Transmit there, from the same source: REG_30 goes over 0x0200, the PA (REG_36) comes 10 ms after the
+  carrier, the transmit switch after the PA, the mic gain has 6 bits; **not tried on the air**. Whether every NRFB radio
+  has this chip isn't known. Not checked against the stock file here.
+- **REG_37 differs.** `BK4819_TxRxSwitch` writes 0x1D0F on NRF and 0x9D1F on NRFB (two more bits set).
   `KEYBOARD_Poll` gains a constant 0x309.
 - **Never flash one kind's file on the other.** The update refuses it (MM9PDY), and the settings and the end of the
   protected area sit 4 KB apart: a cross-flashed radio could lose its settings or its calibration.

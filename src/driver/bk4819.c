@@ -71,6 +71,22 @@ static const uint16_t AGC_TABLE[16] = {
 	0x8041, 0x9037, 0xA025, 0xB017, 0xC0E4, 0xD0CB, 0xE0B5, 0xF09F,
 };
 
+/* NRFB radios (stock V0.04) can have a BK4829: REG_00 reads 0x4829 before the reset, and the same registers need other
+ * values. With the BK4819's a NRFB radio starts and shows everything but receives nothing (one radio, 2026-12-02). The
+ * values are the ones the stock V0.04 init writes (0x01E470D0..0x01E47250), as the UV-5R_MINI_RADIO_MOD project
+ * (jakegarrett13-afk) lists them and receives with on a NRFB V0.05 radio; not checked against the stock file here. */
+bool     gBk4829;
+uint16_t gBk4819Id;
+
+static const struct { uint8_t reg; uint16_t value; } BK4829_INIT[] = {
+	{ 0x36, 0x0022 }, { 0x10, 0x0318 }, { 0x11, 0x033A }, { 0x12, 0x03DB }, { 0x13, 0x03DE }, { 0x14, 0x0210 },
+	{ 0x49, 0x2A32 }, { 0x7B, 0x73DC }, { 0x17, 0x7829 }, { 0x1C, 0x0422 }, { 0x1D, 0x2AAB }, { 0x1E, 0x4C58 },
+	{ 0x1F, 0x1657 }, { 0x3E, 0x94C6 }, { 0x73, 0x6681 }, { 0x77, 0x88EF }, { 0x28, 0x0B40 }, { 0x29, 0xAA00 },
+	{ 0x2C, 0x0022 }, { 0x2F, 0x9890 }, { 0x53, 0x2028 }, { 0x7E, 0x303E }, { 0x19, 0x1041 }, { 0x3A, 0x9A7C },
+	{ 0x46, 0x6050 }, { 0x4D, 0xA015 }, { 0x4E, 0x5C10 }, { 0x4F, 0x2A28 }, { 0x4C, 0xE520 }, { 0x25, 0x6DBA },
+	{ 0x7D, 0xE912 }, { 0x48, 0xB3FF }, { 0x42, 0x6B5A }, { 0x2A, 0x7400 }, { 0x2B, 0x0000 }, { 0x51, 0x0000 },
+};
+
 void BK4819_Init(void)
 {
 	GPIO_ConfigOutput(PIN_BK4819_SCN, true);
@@ -81,9 +97,18 @@ void BK4819_Init(void)
 	 * (2026-11-21) the RSSI read as about 6 (-157 dBm) with a strong signal and the squelch only blinked open. */
 	GPIO_SetPullUp(PIN_BK4819_SDATA, true);
 
+	gBk4819Id = BK4819_ReadRegister(BK4819_REG_00);   /* before the reset, which may clear it */
+	gBk4829 = gVariant.bk4829 && gBk4819Id == 0x4829u;
 	BK4819_WriteRegister(BK4819_REG_00, 0x8000);
 	BK4819_WriteRegister(BK4819_REG_00, 0x0000);
 	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
+	if (gBk4829) {
+		for (unsigned i = 0; i < sizeof BK4829_INIT / sizeof BK4829_INIT[0]; i++)
+			BK4819_WriteRegister(BK4829_INIT[i].reg, BK4829_INIT[i].value);
+		BK4819_WriteRegister(BK4819_REG_40, (uint16_t)((BK4819_ReadRegister(BK4819_REG_40) & 0xF000u) | 1290u));
+		BK4819_WriteRegister(0x31, (uint16_t)(BK4819_ReadRegister(0x31) & ~1u));
+		return;
+	}
 	BK4819_WriteRegister(BK4819_REG_13, 0x03BE);
 	BK4819_WriteRegister(BK4819_REG_12, 0x037B);
 	BK4819_WriteRegister(BK4819_REG_11, 0x027B);
@@ -114,6 +139,14 @@ void BK4819_Init(void)
 	BK4819_WriteRegister(BK4819_REG_77, 0x88EF);
 	BK4819_WriteRegister(BK4819_REG_4F, 0x3732);
 	BK4819_WriteRegister(BK4819_REG_26, 0x13A0);
+}
+
+/* REG_30 off before it is set: the BK4829 is put to 0x0200 first, where the BK4819 goes to 0 (stock V0.04 0x01E3FC62) */
+static void reg30_off(void)
+{
+	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+	if (gBk4829)
+		BK4819_WriteRegister(BK4819_REG_30, 0x0200);
 }
 
 void BK4819_SetMode(BK4819_Mode_t mode)
@@ -164,7 +197,7 @@ BK4819_CssScanResult_t BK4819_GetCxCSSScanResult(uint32_t *cdcss, uint16_t *ctcs
  * 0x01E5DF08: 0x000 mute, 0x100 FM, 0x200, 0x300 beep, 0x600 AM). */
 void BK4819_SetAF(BK4819_AF_t af)
 {
-	BK4819_WriteRegister(BK4819_REG_47, (uint16_t)(0x6040u | ((uint16_t)af << 8)));
+	BK4819_WriteRegister(BK4819_REG_47, (uint16_t)((gBk4829 ? 0x6042u : 0x6040u) | ((uint16_t)af << 8)));
 }
 
 /* AF DAC gain, REG_48 bits 4..9 (stock: (vol << 4 | 0x800F) & 0x83FF; 0xB3BF at init). level 0..15. */
@@ -302,8 +335,10 @@ uint16_t BK4819_FskRead(void)
 /* Receive on: REG_37 0x1D0F, 0x9D1F on NRFB (stock sub_01E40D34), REG_30 off then 0xBFF1 (stock mode 1). */
 void BK4819_RxOn(void)
 {
+	if (gBk4829)
+		BK4819_WriteRegister(BK4819_REG_36, 0x0022);
 	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
-	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+	reg30_off();
 	BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
 }
 
@@ -355,7 +390,7 @@ void BK4819_TailTone(bool dcs, uint8_t level)
 /* Sub-audio scan (stock: mode off, REG_51 = 0x0300, mode RX; the 0x01E4FCE6 path of the tone scan). */
 void BK4819_CssScanStart(void)
 {
-	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+	reg30_off();
 	BK4819_WriteRegister(BK4819_REG_51, 0x0300);
 	BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
 }
@@ -433,7 +468,8 @@ void BK4819_TxTonesOff(void)
 
 void BK4819_TxMonitor(bool on)
 {
-	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+	if (!gBk4829)                         /* a BK4829 changes over without the carrier going off */
+		BK4819_WriteRegister(BK4819_REG_30, 0x0000);
 	BK4819_WriteRegister(BK4819_REG_30, on ? 0xC3FA : 0xC1FE);
 	if (on) {
 		BK4819_SetAF(BK4819_AF_FM);
@@ -478,15 +514,20 @@ void BK4819_SetPa(uint8_t bias, uint8_t gain)
 	BK4819_WriteRegister(BK4819_REG_36, bias ? (uint16_t)(bias << 8 | gain) : 0x007F);
 }
 
-/* Mic gain: REG_7D low 5 bits, as stock sets it when transmit starts (0x01E504FE: (REG_7D & ~0x1F) | (calibration
+/* Mic gain: REG_7D low 5 bits (6 on NRFB, stock V0.04 0x01E507DC), as stock sets it when transmit starts (0x01E504FE: (REG_7D & ~0x1F) | (calibration
  * 0xF210 & 0x1F)). */
 void BK4819_SetMicGain(uint8_t gain)
 {
-	BK4819_WriteRegister(BK4819_REG_7D, (uint16_t)((BK4819_ReadRegister(BK4819_REG_7D) & ~0x1Fu) | (gain & 0x1Fu)));
+	BK4819_WriteRegister(BK4819_REG_7D, (uint16_t)((BK4819_ReadRegister(BK4819_REG_7D) & ~(unsigned)gVariant.mic_mask) |
+	                                              (gain & gVariant.mic_mask)));
 }
 
 void BK4819_TxMute(bool on)
 {
+	if (gBk4829) {                        /* only the mute bit: what the other bits are there isn't known */
+		BK4819_WriteRegister(BK4819_REG_50, (uint16_t)((BK4819_ReadRegister(BK4819_REG_50) & 0x7FFFu) | (on ? 0x8000u : 0)));
+		return;
+	}
 	BK4819_WriteRegister(BK4819_REG_50, on ? 0xBB20 : 0x3B20);
 }
 
@@ -494,8 +535,11 @@ void BK4819_TxMute(bool on)
 void BK4819_TxOn(void)
 {
 	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
-	BK4819_WriteRegister(BK4819_REG_52, 0x028F);
-	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+	if (gBk4829)                          /* the tail bits off; the rest is css_set's (stock V0.04 0x01E4D994) */
+		BK4819_WriteRegister(BK4819_REG_52, (uint16_t)(BK4819_ReadRegister(BK4819_REG_52) & 0x1FFFu));
+	else
+		BK4819_WriteRegister(BK4819_REG_52, 0x028F);
+	reg30_off();
 	BK4819_WriteRegister(BK4819_REG_30, 0xC1FE);
 }
 

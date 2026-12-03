@@ -150,7 +150,7 @@ static uint8_t demod_of(void)
 
 static void demod(uint8_t m)
 {
-	static uint16_t r3d;
+	static uint16_t r3d, r13;
 
 	if (m == s_demod)
 		return;
@@ -161,7 +161,9 @@ static void demod(uint8_t m)
 	BK4819_WriteRegister(0x73, (uint16_t)((BK4819_ReadRegister(0x73) & ~0x10u) | (m ? 0x10u : 0)));
 	if (m == D_FIX || s_demod == D_FIX) {
 		BK4819_WriteRegister(0x7E, (uint16_t)((BK4819_ReadRegister(0x7E) & 0x0FFFu) | (m == D_FIX ? 0xB000u : 0x3000u)));
-		BK4819_WriteRegister(0x13, 0x03BE);
+		if (m == D_FIX)
+			r13 = BK4819_ReadRegister(0x13);             /* the chip's usual one: a BK4829 has another */
+		BK4819_WriteRegister(0x13, m == D_FIX ? 0x03BE : r13);
 		s_gain = 2;
 		s_gain_hold = 0;
 	}
@@ -775,12 +777,19 @@ bool RADIO_StartTx(void)
 	s_state = RADIO_TX;
 	BK4819_SetFrequency(tx_freq());
 	BK4819_SetFilterBandwidth(gVfo.narrow);
-	front_end(band_of(tx_freq()), true);
+	if (gBk4829)                         /* a BK4829: its switches go over only once the carrier stands (below) */
+		front_end_off();
+	else
+		front_end(band_of(tx_freq()), true);
 	css_set(gVfo.tx_tone);
 	BK4819_SetMicGain(CALIB_MicGain());
 	BK4819_TxMute(false);
 	BK4819_TxOn();
+	if (gBk4829)
+		SYSTEM_DelayMs(10);              /* the synthesiser settles before there is power */
 	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));
+	if (gBk4829)
+		front_end(band_of(tx_freq()), true);
 	IO_LedTx(true);
 	return true;
 }
@@ -791,6 +800,8 @@ void RADIO_EndTx(void)
 		return;
 	RADIO_TxToneOff();
 	BK4819_SetPa(0, 0);
+	if (gBk4829)
+		BK4819_SetMode(BK4819_MODE_OFF);
 	BK4819_CssOff();
 	front_end(band_of(gVfo.freq), false);
 	IO_LedTx(false);
@@ -889,7 +900,7 @@ bool RADIO_TxBeep(uint16_t hz)
 		return false;
 	if (!(s_txtone && s_txseq)) {
 		RADIO_TxToneOff();
-		BK4819_TxTonesOn(true);
+		BK4819_TxTonesOn(!gBk4829);      /* a BK4829: the one-tone generator, as it is known to be heard there */
 		IO_Amp(AUDIO_TONE, true);
 		BK4819_TxMonitor(true);
 		s_txtone = s_txmon = s_txseq = true;
