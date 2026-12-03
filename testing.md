@@ -355,6 +355,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 The MISST theme and tones. Transmit tests: into a dummy load or on a band you may use, lowest power, with a second radio listening.
 
+- \[x\] NRFB (stock V0.04), build `a8dd373`: flashed from the web flasher (MY FILE) and it starts (2026-12-02)
+- \[x\] NRFB, the same build: PTT-A + `=` at power-on shows `UPDATE...` (2026-12-02)
+- \[ \] NRFB: a full cable update from MISST's own update mode works (MISST again, or back to stock V0.04)
 - \[ \] The screens use the MISST colours and stay readable in daylight; MENU → ABOUT shows MISST
 - \[ \] TRANSMIT → ROGER TONE: each of CLASSIC, MISST, FALLING, BEEP, DOUBLE, CHIRP, MORSE K is heard on the other radio when PTT is let go (ROGER on), and locally
 - \[ \] TRANSMIT → TALK PERM: each of TRIPLE, MISST, CHIRP, SINGLE is heard on the other radio after PTT, with CTCSS on the channel too
