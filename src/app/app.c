@@ -62,6 +62,7 @@
 #include "ui/screen_main.h"
 #include "ui/screen_menu.h"
 #include "ui/theme.h"
+#include "ui/matrix.h"
 #include "ui/status.h"
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
@@ -123,9 +124,14 @@ static const char *s_tx_why;              /* what the bottom line says while PTT
 static const char *s_note;              /* a message on the bottom line for a few seconds (saving, loading) */
 static uint16_t s_note_color;
 static uint32_t s_note_ms;
+static bool     s_saver;                 /* MISST: the Matrix screensaver is on the screen (saver_tick) */
 
 static void note(const char *text, uint16_t color)
 {
+	if (s_saver) {                       /* something to say: the main screen back */
+		s_saver = false;
+		s_redraw = true;
+	}
 	s_note = text;
 	s_note_color = color;
 	s_note_ms = 4000u;
@@ -876,6 +882,13 @@ static uint8_t s_bsave = 3;              /* 1:4; from the stock byte when ours i
 static bool    s_sleep_now;              /* SLEEP NOW chosen: sleep once the keys are let go */
 static uint8_t s_sleep_set = SLEEP_DEFAULT;
 static uint8_t s_chg_sleep = 1;          /* CHG SLEEP: off, no sleep by itself while it is charged */
+/* MISST: SCREENSAVER, the Matrix rain on the main screen when the backlight would go off (or after SAVER_START_MS with
+ * BACKLIGHT at ALWAYS), for this long; then the light goes off as before. Saved in bits 4-6 of EXT_REGION. */
+static const char *const L_SAVER[] = { "OFF", "1 MIN", "5 MIN", "15 MIN", "NO LIMIT" };
+static const uint16_t SAVER_S[] = { 0, 60, 300, 900, 0 };
+#define SAVER_N        5
+#define SAVER_START_MS 30000u
+static uint8_t s_saver_set;
 
 static uint8_t s_bt_on;                  /* the remote control's link, for paired phones, from power-on (bg_tick) */
 #define RAW(o) &gStock.raw[o]
@@ -913,6 +926,7 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "CHG SLEEP",  &s_chg_sleep,       2,  L_ONOFF,     0,   0,   0,    false },   /* row 30: sleeps while it is charged too */
 	{ "ROGER TONE", &s_roger_tone,      ROGER_N, L_ROGER, 0,  0,   0,    false },   /* row 31: MISST, the roger's sound */
 	{ "TALK PERM",  &s_tpt_set,         TPT_N, L_TPT,    0,   0,   0,    false },   /* row 32: MISST, talk permit tone */
+	{ "SCREENSAVER", &s_saver_set,      SAVER_N, L_SAVER, 0,  0,   0,    false },   /* row 33: MISST, the Matrix rain */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -953,7 +967,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(31), SI(32), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(33), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -3185,7 +3199,7 @@ enum {
 	EXT_CH_A = 2,                    /* 2 bytes each, little-endian, 0-998; FFFF none (A at 2, B at 4) */
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
-	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
+	EXT_REGION = 9,                  /* bits 0-3 Region_t + 1; 0 = not set. Bits 4-6 MISST SCREENSAVER */
 	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bits 2-3 PC INSTALL: 2 apps, 3 apps + system, bit 4 LOCK PTT,
 	                                  * 5 AM FIX off, 6 BLUETOOTH, 7 CHG SLEEP off */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
@@ -3311,7 +3325,8 @@ static void start_from_stock(void)
 		gVfo.volume = gStock.ext[EXT_VOLUME];
 	/* stored + 1, so the 0 of a log saved before these bytes existed means "not set"; bad values fall back to HAM */
 	if (ext_ok() && gStock.ext[EXT_TXLOCK] && gStock.ext[EXT_REGION])
-		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)(gStock.ext[EXT_REGION] - 1u));
+		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)((gStock.ext[EXT_REGION] & 0x0Fu) - 1u));
+	s_saver_set = ext_ok() && (gStock.ext[EXT_REGION] >> 4 & 7u) < SAVER_N ? (uint8_t)(gStock.ext[EXT_REGION] >> 4 & 7u) : 0;   /* MISST */
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
@@ -3493,7 +3508,7 @@ static void save_now(void)
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
-	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
+	gStock.ext[EXT_REGION] = (uint8_t)((TXLOCK_Region() + 1u) | s_saver_set << 4);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)((s_sleep_set + 1u) | s_roger_tone << 4);   /* MISST: roger tone above */
 	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | s_tpt_set << 4);        /* MISST: talk permit above */
@@ -3676,17 +3691,51 @@ void APP_Init(void)
 static void light_wake(void)
 {
 	s_light_ms = 0;
+	if (s_saver) {
+		s_saver = false;
+		s_redraw = true;
+	}
 	if (!s_light_on) {
 		s_light_on = true;
 		ST7735S_SetBacklight(true);
 	}
 }
 
+/* MISST: the screensaver may run: the main screen with nothing going on that it would hide */
+static bool saver_may(void)
+{
+	return s_saver_set && s_saver_set < SAVER_N && s_screen == SCREEN_MAIN && !s_entry_len && !s_fkey
+	       && !s_tx_refused && !SCAN_Active() && !s_tscan && RADIO_State() == RADIO_RX && !s_lamp_mode;
+}
+
 static void light_tick(void)
 {
 	uint8_t bl = gStock.raw[SET_BACKLIGHT];
 
-	if (!bl || bl > 4 || !s_light_on)
+	if (!s_light_on)
+		return;
+	if (saver_may()) {
+		uint32_t start = bl && bl <= 4 ? 5000u * bl : SAVER_START_MS, run = SAVER_S[s_saver_set] * 1000u;
+		if (s_light_ms < 0xFFFF0000u)
+			s_light_ms += APP_TICK_MS;
+		if (!s_saver && s_light_ms >= start && (!run || s_light_ms < start + run)) {
+			s_saver = true;
+			MATRIX_Start(gAppsUptimeMs * 2654435761u ^ SYSTEM_Raw());
+		} else if (s_saver && run && s_light_ms >= start + run) {
+			s_saver = false;             /* its time is up: the main screen again, and the light off as before */
+			s_redraw = true;
+			if (bl && bl <= 4) {
+				s_light_on = false;
+				ST7735S_SetBacklight(false);
+			}
+		}
+		return;
+	}
+	if (s_saver) {
+		s_saver = false;
+		s_redraw = true;
+	}
+	if (!bl || bl > 4)
 		return;
 	if ((s_light_ms += APP_TICK_MS) >= 5000u * bl) {
 		s_light_on = false;
@@ -3961,6 +4010,7 @@ static void sleep_enter(void)
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
+	s_saver = false;                     /* the main screen is drawn again on waking */
 	BATTERY_Slept();
 	ST7735S_SetBacklight(false);
 	s_light_on = false;
@@ -4807,6 +4857,11 @@ void APP_Tick(void)
 		k = KEY_INVALID;
 		s_wait_release = true;
 	}
+	if (s_saver && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
+		light_wake();                      /* MISST: so does the key that ends the screensaver */
+		k = KEY_INVALID;
+		s_wait_release = true;
+	}
 	/* while transmitting, a held digit, * or # sends its DTMF pair (stock 0x01E5457E / 0x01E5072C) */
 	if (RADIO_State() == RADIO_TX && (DTMFSEQ_Busy() || s_tpt))
 		k = KEY_INVALID;                   /* keys wait while a PTT-ID or the talk permit tone is sent */
@@ -4998,7 +5053,12 @@ void APP_Tick(void)
 		;                                  /* the panel is off: nothing drawn */
 	else if (s_screen == SCREEN_MAIN) {
 		static uint16_t drawn_ms;        /* while sweeping, the screen only now and then: it takes longer than a look */
-		if (!s_sweep || s_redraw || (drawn_ms = (uint16_t)(drawn_ms + APP_TICK_MS)) >= 80u) {
+		if (s_saver) {                   /* MISST: the Matrix rain, a frame each MATRIX_FRAME_MS */
+			if ((drawn_ms = (uint16_t)(drawn_ms + APP_TICK_MS)) >= MATRIX_FRAME_MS) {
+				drawn_ms = 0;
+				MATRIX_Step();
+			}
+		} else if (!s_sweep || s_redraw || (drawn_ms = (uint16_t)(drawn_ms + APP_TICK_MS)) >= 80u) {
 			drawn_ms = 0;
 			draw_main();
 		}
@@ -5474,6 +5534,8 @@ void APP_MonState(char *out, unsigned max)
 	for (q = " rssi "; *q; ) *o++ = *q++;
 	o = APPS_PutInt(o, r ? (int)(r / 2u) - 160 : -160);
 	for (q = RADIO_Carrier() ? " carrier" : " quiet"; *q; ) *o++ = *q++;
+	if (s_saver)                         /* MISST: the screensaver is on the screen */
+		for (q = " saver"; *q; ) *o++ = *q++;
 	for (q = s_mr ? " MR " : " VFO "; *q; ) *o++ = *q++;
 	o = APPS_PutInt(o, s_ch);
 	for (q = " up_ms "; *q; ) *o++ = *q++;

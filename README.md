@@ -24,6 +24,13 @@ NEXTEL is the Direct Connect style chirp (1800 Hz), MOTOROLA the talk permit sty
 NEXTEL 2 the end of call style double beep (2300 Hz, "beep beep"). MISST has nothing to do with
 either company; the names only say what the tones are like.
 
+MENU → SYSTEM → SCREENSAVER (OFF, 1 MIN, 5 MIN, 15 MIN, NO LIMIT; OFF at first) shows green characters falling down
+the screen, as in the film The Matrix, on the main screen when the radio is left alone. The rain starts where the backlight
+would go off (BACKLIGHT 5S-20S; 30 s with BACKLIGHT ALWAYS), runs for the time chosen and then the screen goes dark as
+before (with ALWAYS it goes back to the main screen); NO LIMIT keeps it going with the backlight on. Any key ends it and
+does nothing else, a call or scan ends it too; it never comes up over a menu, a tool or while transmitting. The rain is
+`src/ui/matrix.c`. It keeps the backlight on, so it uses more battery than a dark screen.
+
 The tones are in `src/app/app.c` (`ROGER_*`, `TPT_*`: frequency in Hz and length in ms per step), easy to change.
 
 Everything below is the upstream project's README and applies unchanged. The upstream warnings stand: no build is

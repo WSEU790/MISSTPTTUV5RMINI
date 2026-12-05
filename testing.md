@@ -375,3 +375,8 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[ \] Talking straight after PTT: the mic comes in when the talk permit tone ends; letting PTT go during it stops it cleanly
 - \[ \] Talk permit with PTT ID (BOT): the tone, then the up code
 - \[ \] ROGER TONE and TALK PERM are kept after switching off and on; SLEEP and BAT SAVE are still as set
+- \[ \] SYSTEM → SCREENSAVER 1 MIN, BACKLIGHT 5S: the rain starts 5 s after the last key on the main screen, fills the screen smoothly, and the screen goes dark a minute later
+- \[ \] The same: a key ends the rain and only brings the main screen back (no digit typed, no menu opened); PTT during the rain transmits as usual
+- \[ \] The same: a call heard during the rain ends it and shows the main screen; scan, a menu or a tool never show the rain
+- \[ \] SCREENSAVER NO LIMIT keeps the rain going; OFF never shows it; SCREENSAVER and REGION are kept after switching off and on
+- \[ \] SCREENSAVER with SLEEP 1 MIN: the radio still sleeps as before, and wakes with the main screen
