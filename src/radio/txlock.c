@@ -11,8 +11,10 @@ static const Range_t HAM_EU[] = { { 14400000u, 14600000u }, { 43000000u, 4400000
 static const Range_t HAM_AU[] = { { 14400000u, 14800000u }, { 42000000u, 45000000u } };   /* ACMA LCD */
 #endif
 
-static TxLock_t s_mode = TXL_HAM;
 static Region_t s_region = TXLOCK_REGIONS ? (TXLOCK_REGION ? (Region_t)TXLOCK_REGION : REGION_DEFAULT) : REGION_ITU;
+/* MISST: HAM + the region's own service (HAM+GMRS in the US) until one is chosen; HAM where the region has none */
+static TxLock_t s_mode = TXLOCK_REGIONS && (TXLOCK_REGION ? (Region_t)TXLOCK_REGION : REGION_DEFAULT) != REGION_ITU
+                         ? TXL_HAM_LOCAL : TXL_HAM;
 
 bool TXLOCK_RegionFixed(void)
 {

@@ -35,7 +35,8 @@ Read this before you change anything. It's the context a human contributor build
 4. **Never cross the two kinds.** Nothing made for NRF goes on NRFB, or the other way round. Calibration and
    settings sit in different places.
 5. **Transmit only in legal bands.** Frequency changes widen receive; transmit stays limited to the amateur bands
-   by default.
+   by default, plus in MISST the region's licensed personal radio service (HAM+GMRS in the US). UNLOCKED is never a
+   default and stays behind `=` held at power-on.
 6. **The flash areas `PRCT` (calibration) and `VM` (settings) must never be erased** by our code, except the update
    loader's own slot, which the update mode handles.
 

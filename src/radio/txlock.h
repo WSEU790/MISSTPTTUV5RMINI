@@ -2,7 +2,7 @@
  *
  * Modes: LOCKED (no transmit), HAM (the amateur bands), LOCAL (the region's personal radio service: GMRS in the US,
  * PMR446 in Europe, UHF CB in Australia), HAM+LOCAL, UNLOCKED (anywhere the radio has a transmit path). The default is
- * HAM (AGENTS.md rule 5). Whatever the mode, transmit also needs a transmit path (radio.c) and calibration.
+ * HAM+LOCAL in MISST (HAM+GMRS in the US), HAM where the region has no local service (AGENTS.md rule 5). Whatever the mode, transmit also needs a transmit path (radio.c) and calibration.
  *
  * Build switches (features.mk):
  *   TXLOCK_REGIONS 0  nothing region specific in the image: only LOCKED, HAM on the bands common to all three ITU

@@ -35,12 +35,17 @@ typedef struct {
 	char     since[5];      /* how long ago something was heard there: "42S", "5M", "2H"; "" = not since power-on */
 	bool     since_new;     /* less than a minute */
 	int8_t   meter;         /* 0..UI_METER_BARS bars lit; -1 = this side isn't tuned now, no meter */
+	int8_t   dots;          /* MISST cards: 0..UI_DOTS dots lit (S-units receiving, the mic transmitting); -1 = from meter */
+	char     smeter[6];     /* MISST: "S7", "S9+20" while receiving; "" = none */
 } UiSide_t;
+
+#define UI_DOTS 20
 
 typedef struct {
 	UiSide_t side[2];       /* 0 = A, 1 = B */
 	uint8_t  active;        /* the side keys act on */
 	char     entry[10];     /* typed digits, shown large on the active side; "" when not typing */
+	char     clock[6];      /* MISST: "13:05" once CLOCK is set; "" = not set */
 	uint8_t  squelch;
 	uint8_t  fkey;          /* UI_F_ (ui/status.h) */
 	bool     dual_watch, scan, scan_hold, lamp, strobe, warning, locked;
@@ -51,6 +56,11 @@ typedef struct {
 	char     bottom[22];
 	uint16_t bottom_color;
 } UiMain_t;
+
+/* MISST: MAIN STYLE. CARDS: the active side in a large outlined card, the other in a small one under it (after Ferrite's
+ * layout; screen_main.c). CLASSIC: both sides in the panels described above. A change draws everything again. */
+enum { UI_STYLE_CARDS = 0, UI_STYLE_CLASSIC = 1 };
+void UI_MainSetStyle(uint8_t style);
 
 /* Draw what differs from the last call; full = everything (after another screen was shown). */
 void UI_MainDraw(const UiMain_t *v, bool full);

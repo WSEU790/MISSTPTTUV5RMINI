@@ -126,6 +126,7 @@ int main(int argc, char **argv)
 	char path[512];
 	UiMain_t v;
 
+	UI_MainSetStyle(UI_STYLE_CLASSIC);       /* the pictures below are the classic style; MISST's cards at the end */
 	memset(&v, 0, sizeof v);
 	side(&v.side[0], 14652000u, "", UI_TONE_NONE, "");
 	side(&v.side[1], 44600625u, "CH-003 PMR3", UI_TONE_CTCSS, "88.5");
@@ -596,6 +597,69 @@ int main(int argc, char **argv)
 			UI_MainDraw(&m, true);
 			snprintf(path, sizeof path, "%s/main_cw.ppm", dir);
 			dump(path);
+		}
+	}
+
+	/* MISST: MAIN STYLE CARDS. GMRS on A, a repeater channel on B; idle, receiving, transmitting, B active, typing,
+	 * a notification. Each drawn by changes must equal the same drawn from scratch. */
+	{
+		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+		static const char *const NAME[] = { "cards_idle", "cards_rx", "cards_tx", "cards_b", "cards_entry", "cards_note",
+		                                    "cards_wfm", "cards_since" };
+		UiMain_t m;
+		memset(&m, 0, sizeof m);
+		side(&m.side[0], 46262500u, "CH 17", UI_TONE_CTCSS, "141.3");
+		side(&m.side[1], 44347500u, "012 RPT", UI_TONE_CTCSS, "100.0");
+		strcpy(m.side[1].big, "CITY RPTR");
+		m.side[0].high_power = true;
+		m.side[1].narrow = true;
+		m.side[1].shift = 1;
+		m.side[0].meter = 0;
+		m.dual_watch = true;
+		m.squelch = 3; m.battery = 4;
+		m.bottom_color = COLOR_DIM;
+		m.side[0].dots = m.side[1].dots = -1;
+		strcpy(m.clock, "13:05");
+		UI_MainSetStyle(UI_STYLE_CARDS);
+		UI_MainDraw(&m, true);
+		for (int k = 0; k < 8; k++) {
+			UiMain_t n = m;
+			switch (k) {
+			case 1: n.side[0].state = UI_STATE_RX; n.side[0].meter = 6; n.side[0].dots = 16; strcpy(n.side[0].smeter, "S9+20"); break;
+			case 2: n.side[0].state = UI_STATE_TX; n.side[0].meter = 7; n.side[0].dots = 9; break;
+			case 3: n.active = 1; n.side[1].state = UI_STATE_RX; n.side[1].meter = 4; break;
+			case 4: strcpy(n.entry, "462.7--"); break;
+			case 5: strcpy(n.bottom, "NO TX: NOT HAM/GMRS"); n.bottom_color = COLOR_TX; break;
+			case 6: side(&n.side[0], 10110000u, "WOPN-FM", UI_TONE_NONE, ""); n.side[0].wfm = true;
+			        n.side[0].state = UI_STATE_RX; n.side[0].meter = 5; break;
+			case 7: strcpy(n.side[0].since, "42S"); n.side[0].since_new = true; strcpy(n.side[1].since, "5M");
+			        n.side[0].meter = -1; break;
+			}
+			UI_MainDraw(&n, false);
+			snprintf(path, sizeof path, "%s/main_%s.ppm", dir, NAME[k]);
+			dump(path);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MainDraw(&n, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: cards: %s drawn by changes differs from a full redraw\n", NAME[k]);
+				return 1;
+			}
+			UI_MainDraw(&m, false);  /* back, by changes */
+			memcpy(keep, fb, sizeof fb);
+			UI_MainDraw(&m, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: cards: back from %s left something behind\n", NAME[k]);
+				return 1;
+			}
+		}
+		UI_MainSetStyle(UI_STYLE_CLASSIC);
+		UI_MainDraw(&m, false);          /* a style change draws everything */
+		memcpy(keep, fb, sizeof fb);
+		UI_MainDraw(&m, true);
+		if (memcmp(keep, fb, sizeof fb)) {
+			printf("FAIL: cards to classic left something behind\n");
+			return 1;
 		}
 	}
 

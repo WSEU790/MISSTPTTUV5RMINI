@@ -31,6 +31,30 @@ before (with ALWAYS it goes back to the main screen); NO LIMIT keeps it going wi
 does nothing else, a call or scan ends it too; it never comes up over a menu, a tool or while transmitting. The rain is
 `src/ui/matrix.c`. It keeps the backlight on, so it uses more battery than a dark screen.
 
+MISST's main screen (MENU → SYSTEM → MAIN STYLE: CARDS, the default, or CLASSIC) puts the side the keys act on in a
+large outlined card: the outline blue, green while receiving and red while transmitting; the frequency large with its last
+two digits small, outlined tags (mode, width, tone, shift) with the power at the right, and a dotted signal meter. The
+other side is a small card under it, with its name, frequency and settings on one line, and A/B swaps them. The bottom
+line shows notifications as before, and the A/B and MENU keys when there are none. The card layout follows the idea of
+[Ferrite](https://github.com/FerriteFW/ferrite)'s main screen (firmware for the Radtel RT-950 Pro); the code is MISST's
+own. `python tests/ui_preview.py` draws it on the PC (`build/ui/main_cards_*.png`).
+
+On the cards, a signal shows its S-meter reading (S0 to S9, then S9+10 to S9+60: IARU Region 1, S9 = -93 dBm, from
+the radio's RSSI, not checked against a signal generator) in place of RX, and the dots follow it; while transmitting the
+dots show the microphone's level. MENU → TRANSMIT → PTT MODE: HOLD (as always) or ONE PUSH, where a press starts
+transmitting and the next press ends it (with TX TIME OUT off, ONE PUSH still stops after 3 minutes). MENU → SCAN → DW
+REPLY: with dual watch on, for 5 s after a signal either PTT answers on the side that heard it. MENU → SYSTEM → RX LED:
+STEADY or BLINK while receiving. CLOCK HOUR and CLOCK MIN set a clock shown at the bottom right of the cards; the radio has
+no clock crystal, so it runs from the CPU's timer and is lost at power-off.
+
+MENU → SYSTEM → START SOUND (OFF, MISST, CHIME, CHIRP, NEXTEL, MOTOROLA, NEXTEL 2; OFF at first) plays a short
+sound on the radio's speaker when it is switched on, never on the air. Choosing one in the menu plays it, to hear it.
+
+MENU → SYSTEM → TX LOCK says where the radio may transmit. MISST starts on HAM+GMRS (the US amateur bands and the
+GMRS channels) and shows TX LOCK and REGION in the menu, so `=` held at power-on is no longer needed to change them; they
+can't be changed over the cable or from a phone. UNLOCKED is still offered only after switching on with `=` held. A
+radio that already saved a TX LOCK keeps it until it is changed in the menu.
+
 The tones are in `src/app/app.c` (`ROGER_*`, `TPT_*`: frequency in Hz and length in ms per step), easy to change.
 
 Everything below is the upstream project's README and applies unchanged. The upstream warnings stand: no build is

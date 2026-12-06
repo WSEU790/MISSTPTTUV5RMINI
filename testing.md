@@ -380,3 +380,22 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[ \] The same: a call heard during the rain ends it and shows the main screen; scan, a menu or a tool never show the rain
 - \[ \] SCREENSAVER NO LIMIT keeps the rain going; OFF never shows it; SCREENSAVER and REGION are kept after switching off and on
 - \[ \] SCREENSAVER with SLEEP 1 MIN: the radio still sleeps as before, and wakes with the main screen
+- \[ \] SYSTEM → START SOUND: each of MISST, CHIME, CHIRP, NEXTEL, MOTOROLA, NEXTEL 2 plays when chosen, whole (the first note not cut short), and at the next power-on
+- \[ \] START SOUND is heard only on the radio, not on a second radio listening on the same channel
+- \[ \] START SOUND OFF: silent at power-on; START SOUND and TX LOCK both kept after switching off and on (they share a byte)
+- \[ \] MENU → SYSTEM shows REGION and TX LOCK without `=` held; TX LOCK goes through LOCKED, HAM, GMRS, HAM+GMRS but not UNLOCKED; with `=` held at power-on UNLOCKED is there too
+- \[ \] TX LOCK HAM+GMRS: transmits on a GMRS channel (462/467 MHz) and on 2 m / 70 cm; "NO TX: NOT HAM/GMRS" elsewhere (e.g. 151.820 MURS)
+- \[ \] A radio with nothing saved starts on HAM+GMRS; one that saved HAM keeps HAM until it is changed
+- \[ \] MAIN STYLE CARDS (the default): the active side's card outline is blue idle, green receiving, red transmitting; the frequency and tags readable in daylight; the meter moves with the signal
+- \[ \] CARDS: A/B swaps the cards at once, nothing left over from the other layout; typing a frequency shows the digits in the large card
+- \[ \] CARDS: a channel with a name shows it large (short) or on two lines (long); the small card shows name and frequency
+- \[ \] CARDS: notifications (NO TX, DTMF, CHANNEL SAVED) at the bottom, the key hints back after them; dual watch and scan still shown on the status bar
+- \[ \] CARDS: the screen keeps up while receiving (no lag on the meter, keys not slower than CLASSIC)
+- \[ \] MAIN STYLE CLASSIC: the screen as before; MAIN STYLE kept after switching off and on, with SCREENSAVER and REGION
+- \[ \] CARDS S-meter: a signal shows S1-S9 or S9+NN in place of RX, about right against a second radio's or a known signal
+- \[ \] CARDS mic level: while transmitting the dots move with the voice, few when quiet, most when shouting
+- \[ \] PTT MODE ONE PUSH: a press transmits, the next press stops; PTT-B on side B; TX TIME OUT ends it and the next press starts again; with TX TIME OUT off it stops after 3 minutes
+- \[ \] DW REPLY ON with dual watch: a call heard on B, then PTT-A within 5 s transmits on B; after 5 s PTT-A is side A again
+- \[ \] RX LED BLINK: the green LED blinks while receiving, off when it ends; STEADY as before
+- \[ \] CLOCK HOUR / CLOCK MIN: the time at the bottom right of the cards, still right after an hour (write down how far off)
+- \[ \] PTT MODE, DW REPLY, RX LED kept after switching off and on; the FM radio's volume kept too

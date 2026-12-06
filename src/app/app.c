@@ -124,6 +124,7 @@ static const char *s_tx_why;              /* what the bottom line says while PTT
 static const char *s_note;              /* a message on the bottom line for a few seconds (saving, loading) */
 static uint16_t s_note_color;
 static uint32_t s_note_ms;
+static uint8_t  s_style_set;             /* MISST: MAIN STYLE (below, SET_ITEMS) */
 static bool     s_saver;                 /* MISST: the Matrix screensaver is on the screen (saver_tick) */
 
 static void note(const char *text, uint16_t color)
@@ -182,6 +183,9 @@ static const RadioToneStep_t TPT_NEXTEL[]   = { T(0, 250), NEXTEL_CHIRP };
 static const RadioToneStep_t TPT_MOTO[]     = { T(0, 250), MOTO_PERMIT };
 static const RadioToneStep_t ROGER_NEXTEL2[] = { NEXTEL_END };
 static const RadioToneStep_t TPT_NEXTEL2[]  = { T(0, 250), NEXTEL_END };
+/* MISST: START SOUND, on the radio's speaker only (never on the air) */
+static const RadioToneStep_t START_MISST[] = { T(1047, 100), T(1319, 100), T(1568, 100), T(2093, 250) };   /* C E G C, rising */
+static const RadioToneStep_t START_CHIME[] = { T(1319, 200), T(1047, 350) };                                 /* E C, a door chime */
 #undef T
 typedef struct {
 	const RadioToneStep_t *steps;
@@ -193,15 +197,55 @@ static const ToneSeq_t ROGERS[] = { SEQ(ROGER_STOCK), SEQ(ROGER_MISST), SEQ(ROGE
                                     SEQ(ROGER_NEXTEL), SEQ(ROGER_MOTO), SEQ(ROGER_NEXTEL2) };   /* saved by number: new ones go last */
 static const ToneSeq_t TPTS[] = { { 0, 0 }, SEQ(TPT_TRIPLE), SEQ(TPT_MISST), SEQ(TPT_CHIRP), SEQ(TPT_SINGLE),
                                   SEQ(TPT_NEXTEL), SEQ(TPT_MOTO), SEQ(TPT_NEXTEL2) };
+static const ToneSeq_t STARTS[] = { { 0, 0 }, SEQ(START_MISST), SEQ(START_CHIME), SEQ(ROGER_CHIRP), SEQ(ROGER_NEXTEL),
+                                    SEQ(ROGER_MOTO), SEQ(ROGER_NEXTEL2) };   /* saved by number (3 bits): new ones go last */
 #undef SEQ
 static const char *const L_ROGER[] = { "CLASSIC", "MISST", "FALLING", "BEEP", "DOUBLE", "CHIRP", "MORSE K", "NEXTEL", "MOTOROLA",
                                        "NEXTEL 2" };
+static const char *const L_START[] = { "OFF", "MISST", "CHIME", "CHIRP", "NEXTEL", "MOTOROLA", "NEXTEL 2" };
 static const char *const L_TPT[] = { "OFF", "TRIPLE", "MISST", "CHIRP", "SINGLE", "NEXTEL", "MOTOROLA", "NEXTEL 2" };
 #define ROGER_N ((uint8_t)(sizeof ROGERS / sizeof ROGERS[0]))
 #define TPT_N   ((uint8_t)(sizeof TPTS / sizeof TPTS[0]))
 static uint8_t s_roger_tone;             /* ROGER TONE, L_ROGER: 0 = stock's */
 static uint8_t s_tpt_set;                /* TALK PERMIT, L_TPT: 0 = off */
 static const ToneSeq_t *s_tpt;           /* the talk permit tone being sent, or 0 */
+#define START_N ((uint8_t)(sizeof STARTS / sizeof STARTS[0]))
+static uint8_t s_start_set;              /* START SOUND, L_START: 0 = off. Saved in bits 4-6 of EXT_TXLOCK */
+static const ToneSeq_t *s_start;         /* the start sound playing, or 0 */
+static uint8_t  s_start_i;
+static uint16_t s_start_ms;
+
+/* MISST: plays a START SOUND (at power-on, and when it is chosen in the menu, to hear it). Each step is one
+ * RADIO_Beep, timed by start_tick. A quiet lead first: NRFB's speaker amplifier needs 50 ms to come on, which would
+ * eat the first note. */
+static void start_sound(uint8_t n)
+{
+	if (!n || n >= START_N)
+		return;
+	s_start = &STARTS[n];
+	s_start_i = 0;
+	s_start_ms = 60;
+	RADIO_Beep(0, 60);
+}
+
+static void start_tick(void)
+{
+	const RadioToneStep_t *t;
+
+	if (!s_start)
+		return;
+	if (s_start_ms > APP_TICK_MS) {
+		s_start_ms = (uint16_t)(s_start_ms - APP_TICK_MS);
+		return;
+	}
+	if (s_start_i >= s_start->n || RADIO_State() == RADIO_TX) {
+		s_start = 0;                     /* done, or PTT: it stops */
+		return;
+	}
+	t = &s_start->steps[s_start_i++];
+	RADIO_Beep(t->hz, t->ms);
+	s_start_ms = t->ms;
+}
 static uint16_t s_tpt_ms;
 
 static void tpt_stop(void)
@@ -454,6 +498,38 @@ static int8_t   s_meter_kept = -1;       /* the active side's meter while dual w
 
 /* RSSI to 0..7 bars: about -125 dBm and up, 9 dB a bar. Only while there is a signal (the chip's squelch result,
  * RADIO_Carrier): on a radio (2026-11-24) the noise floor alone lit 2-3 bars, which read as a signal. */
+/* MISST: the S-meter, IARU Region 1 above 30 MHz: S9 = -93 dBm, 6 dB an S-unit; over S9 in steps of 10 dB. As dots
+ * for the cards: S1-S9 the first 12, then 2 a 10 dB up to +40. dBm as the meter bars have it (the RSSI, not calibrated
+ * against a signal generator on this radio). */
+static int rssi_dbm(void) { return (int)RADIO_Rssi() / 2 - 160; }
+
+static int8_t smeter(char *t)
+{
+	int dbm = rssi_dbm(), s, over;
+
+	if (dbm <= -93) {
+		s = (dbm + 147) / 6;
+		s = s < 0 ? 0 : s > 9 ? 9 : s;
+		t[0] = 'S';
+		t[1] = (char)('0' + s);
+		t[2] = 0;
+		return (int8_t)(s * 4 / 3);
+	}
+	over = (dbm + 93) / 10 * 10;
+	over = over > 60 ? 60 : over;
+	t[0] = 'S'; t[1] = '9'; t[2] = '+';
+	t[3] = (char)('0' + over / 10);
+	t[4] = '0';
+	t[5] = 0;
+	if (!over)
+		t[2] = 0;
+	return (int8_t)(12 + (over / 10) * 2 > UI_DOTS ? UI_DOTS : 12 + (over / 10) * 2);
+}
+
+/* MISST: the mic's level while transmitting (the ADC VOX reads), held at its peak and falling back slowly */
+static uint8_t s_mic;
+static void clock_text(char *t);      /* MISST: CLOCK, below */
+
 static int8_t meter_bars(void)
 {
 	int dbm = (int)RADIO_Rssi() / 2 - 160, n = (dbm + 125) / 9;
@@ -565,6 +641,8 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
+	u->dots = -1;
+	u->smeter[0] = 0;
 	since_text(u, vf->freq, mr ? ch : -1);
 }
 
@@ -706,7 +784,13 @@ static void main_view(UiMain_t *v)
 		UiSide_t *u = &v->side[tuned];
 		u->state = st == RADIO_TX ? UI_STATE_TX : st == RADIO_RX_OPEN ? UI_STATE_RX : UI_STATE_IDLE;
 		u->meter = st == RADIO_TX ? UI_METER_BARS : meter_bars();
-		if (BCAST_On()) {                /* broadcast FM playing: its own level */
+		if (st == RADIO_TX)              /* MISST: the mic level on the dots */
+			u->dots = (int8_t)(s_mic * UI_DOTS / 100u > UI_DOTS ? UI_DOTS : s_mic * UI_DOTS / 100u);
+		else if (st == RADIO_RX_OPEN && RADIO_Carrier())
+			u->dots = smeter(u->smeter);
+		if (BCAST_On()) {
+			u->smeter[0] = 0;
+			u->dots = -1;                /* broadcast FM playing: its own level */
 			u->state = UI_STATE_RX;
 			u->meter = BCAST_Bars(UI_METER_BARS);
 		}
@@ -715,6 +799,7 @@ static void main_view(UiMain_t *v)
 	} else
 		v->side[s_active].meter = s_meter_kept;   /* a 100 ms look at the other side: keep the meter still */
 
+	clock_text(v->clock);
 	v->entry[0] = 0;
 	if (s_entry_len) {
 		unsigned i = 0;
@@ -819,6 +904,7 @@ static void main_view(UiMain_t *v)
 static void draw_main(void)
 {
 	main_view(&s_view);
+	UI_MainSetStyle(s_style_set);        /* MISST: MAIN STYLE; a change draws it all again */
 	UI_MainDraw(&s_view, s_redraw);
 }
 
@@ -889,6 +975,57 @@ static const uint16_t SAVER_S[] = { 0, 60, 300, 900, 0 };
 #define SAVER_N        5
 #define SAVER_START_MS 30000u
 static uint8_t s_saver_set;
+/* MISST: MAIN STYLE, the main screen's layout (ui/screen_main.h UI_STYLE_*): 0 CARDS, 1 CLASSIC. Bit 7 of EXT_REGION. */
+static const char *const L_STYLE[] = { "CARDS", "CLASSIC" };
+/* MISST: PTT MODE (HOLD, ONE PUSH: a press starts, the next ends), DW REPLY (within 5 s of a signal either PTT answers on
+ * the side that heard it, with dual watch on), RX LED (STEADY, BLINK). Bits 5, 6, 7 of EXT_FM_VOL. */
+static uint8_t s_ptt_mode, s_dw_reply, s_rxled;
+static const char *const L_PTTMODE[] = { "HOLD", "ONE PUSH" };
+static const char *const L_RXLED[] = { "STEADY", "BLINK" };
+#define ONEPUSH_MAX_MS 180000u           /* ONE PUSH with TX TIME OUT off: transmit ends after 3 minutes */
+#define REPLY_MS       5000u
+static uint8_t  s_heard_side;            /* the side a signal was last heard on (DW REPLY) */
+static uint32_t s_heard_at;
+static bool     s_heard_any;
+/* MISST: CLOCK, a software clock from the millisecond timer: set with CLOCK HOUR / CLOCK MIN, lost at power-off (the
+ * radio has no clock crystal, ROADMAP 4.7). Shown on the cards' bottom line. */
+static uint8_t  s_clk_h, s_clk_m;
+static bool     s_clk_on;
+static uint32_t s_clk_base;              /* SYSTEM_Ms() at 00:00 */
+
+static void clock_set(void)
+{
+	s_clk_base = SYSTEM_Ms() - ((uint32_t)s_clk_h * 60u + s_clk_m) * 60000u;
+	s_clk_on = true;
+}
+
+static void clock_tick(void)             /* keeps the menu's two rows on the time, and a day's worth at most */
+{
+	uint32_t e;
+
+	if (!s_clk_on)
+		return;
+	e = SYSTEM_Ms() - s_clk_base;
+	if (e >= 86400000u) {
+		s_clk_base += 86400000u;
+		e -= 86400000u;
+	}
+	s_clk_h = (uint8_t)(e / 3600000u);
+	s_clk_m = (uint8_t)(e / 60000u % 60u);
+}
+
+static void clock_text(char *t)
+{
+	t[0] = 0;
+	if (!s_clk_on)
+		return;
+	t[0] = (char)('0' + s_clk_h / 10u);
+	t[1] = (char)('0' + s_clk_h % 10u);
+	t[2] = ':';
+	t[3] = (char)('0' + s_clk_m / 10u);
+	t[4] = (char)('0' + s_clk_m % 10u);
+	t[5] = 0;
+}
 
 static uint8_t s_bt_on;                  /* the remote control's link, for paired phones, from power-on (bg_tick) */
 #define RAW(o) &gStock.raw[o]
@@ -927,6 +1064,13 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "ROGER TONE", &s_roger_tone,      ROGER_N, L_ROGER, 0,  0,   0,    false },   /* row 31: MISST, the roger's sound */
 	{ "TALK PERM",  &s_tpt_set,         TPT_N, L_TPT,    0,   0,   0,    false },   /* row 32: MISST, talk permit tone */
 	{ "SCREENSAVER", &s_saver_set,      SAVER_N, L_SAVER, 0,  0,   0,    false },   /* row 33: MISST, the Matrix rain */
+	{ "START SOUND", &s_start_set,      START_N, L_START, 0,  0,   0,    false },   /* row 34: MISST, at power-on */
+	{ "MAIN STYLE", &s_style_set,       2,  L_STYLE,     0,   0,   0,    false },   /* row 35: MISST, cards or classic */
+	{ "PTT MODE",   &s_ptt_mode,        2,  L_PTTMODE,   0,   0,   0,    false },   /* row 36: MISST */
+	{ "DW REPLY",   &s_dw_reply,        2,  L_ONOFF,     0,   0,   0,    false },   /* row 37: MISST */
+	{ "RX LED",     &s_rxled,           2,  L_RXLED,     0,   0,   0,    false },   /* row 38: MISST */
+	{ "CLOCK HOUR", &s_clk_h,           24, 0,           1,   0,   0,    false },   /* row 39: MISST, not saved */
+	{ "CLOCK MIN",  &s_clk_m,           60, 0,           1,   0,   0,    false },   /* row 40: MISST, not saved */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -960,20 +1104,21 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
 
 /* Sections (Sean, 2026-11-24): the first page lists them, with ABOUT at the bottom; items are numbered on from one
  * section to the next, so a number typed on any page goes straight to its item. CHANNEL holds what a channel keeps
- * (SAVE CH writes it), and squelch. The hidden items (REGION, TX LOCK, PC INSTALL) are the last of SYSTEM. */
+ * (SAVE CH writes it), and squelch. The hidden item (PC INSTALL) is the last of SYSTEM. MISST: REGION and TX LOCK are
+ * shown too (not over the link); only UNLOCKED stays behind = held at power-on (menu_change). */
 #define SI(n) (M_SET0 + (n))             /* SET_ITEMS row n */
 #define BT_ROW (MON_ENABLE && BT_LE_ENABLE)  /* BLUETOOTH ON/OFF, before the Bluetooth apps */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
-static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
-static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(31), SI(32), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(33), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, SI(37), M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
+static const uint8_t SEC_TX[] = { SI(36), SI(2), SI(3), SI(4), SI(31), SI(32), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
+static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(35), SI(33), SI(34), SI(39), SI(40), SI(38), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
 #endif
                                    M_REGION, M_TXLOCK, M_PCINST };
-#define HIDDEN_N 3                       /* the hidden items at the end of SEC_SYS */
+#define HIDDEN_N 1                       /* the hidden items at the end of SEC_SYS */
 static const uint8_t SEC_KEYS[] = { M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD, SI(24), SI(25), SI(26), SI(27) };
 
 /* APPS and BLUETOOTH: one row per app found in flash (module/loader.h); menu ids M_APP0 + n, the radio apps first,
@@ -1156,6 +1301,10 @@ static void set_changed(const SetItem_t *it)
 		bt_switch();
 	if (it->list == L_KEYACT)
 		RADIO_Monitor(false);            /* a monitor left on by the old action ends */
+	if (it->var == &s_start_set)
+		start_sound(s_start_set);        /* MISST: hear the one chosen */
+	if (it->var == &s_clk_h || it->var == &s_clk_m)
+		clock_set();                     /* MISST: the clock runs from this minute */
 }
 
 /* Repeater shift: the TX frequency follows the RX one at a fixed offset. s_offset keeps the offset while the shift
@@ -1418,7 +1567,8 @@ static void menu_change(int i, int dir)
 		int m = TXLOCK_Mode();
 		do
 			m = (m + TXL_COUNT + (dir ? dir : 1)) % TXL_COUNT;
-		while (!TXLOCK_Available((TxLock_t)m, TXLOCK_Region()));
+		while (!TXLOCK_Available((TxLock_t)m, TXLOCK_Region())
+		       || (m == TXL_UNLOCKED && !s_menu_hidden));   /* MISST: UNLOCKED only with = held at power-on */
 		TXLOCK_Set((TxLock_t)m, TXLOCK_Region());
 		return;
 	}
@@ -1555,7 +1705,7 @@ static void draw_menu(void)
 			int id = sec_item(s_menu_sec, m.top + r);
 			m.name[r] = menu_name(id);
 			m.num[r] = (uint8_t)(first + m.top + r);
-			m.hidden[r] = id == M_REGION || id == M_TXLOCK || id == M_PCINST;
+			m.hidden[r] = id == M_PCINST;
 		}
 		m.value = menu_value(s_menu_sel, b);
 		if (s_menu_sel >= M_APP0 && menu_app(s_menu_sel)) {   /* the version, small */
@@ -3198,8 +3348,8 @@ enum {
 	EXT_VOLUME = 1,                  /* 0-15 */
 	EXT_CH_A = 2,                    /* 2 bytes each, little-endian, 0-998; FFFF none (A at 2, B at 4) */
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
-	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
-	EXT_REGION = 9,                  /* bits 0-3 Region_t + 1; 0 = not set. Bits 4-6 MISST SCREENSAVER */
+	EXT_TXLOCK = 8,                  /* bits 0-3 TxLock_t + 1 (radio/txlock.h); 0 = not set. Bits 4-6 MISST START SOUND */
+	EXT_REGION = 9,                  /* bits 0-3 Region_t + 1; 0 = not set. Bits 4-6 MISST SCREENSAVER, bit 7 MAIN STYLE */
 	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bits 2-3 PC INSTALL: 2 apps, 3 apps + system, bit 4 LOCK PTT,
 	                                  * 5 AM FIX off, 6 BLUETOOTH, 7 CHG SLEEP off */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
@@ -3208,7 +3358,7 @@ enum {
 	EXT_SLEEP = 14,                  /* bits 0-3 sleep time index + 1 (L_SLEEP); 0 = the default. Bits 4-7 MISST ROGER TONE */
 	EXT_BSAVE = 15,                  /* bits 0-3 battery save ratio + 1 (L_BSAVE); 0 = from stock's on/off byte. Bits 4-7 MISST TALK PERM */
 	EXT_FM = 16,                     /* the FM radio's station, 10 kHz, little-endian (16, 17); 0 = not set */
-	EXT_FM_VOL = 18,                 /* the FM radio's volume + 1; 0 = not set */
+	EXT_FM_VOL = 18,                 /* bits 0-4 the FM radio's volume + 1; 0 = not set. MISST: bit 5 PTT MODE, 6 DW REPLY, 7 RX LED */
 	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds), bits 0-1; 0 = not set (on) */
 	EXT_APRS = 20,                   /* the APRS settings, 10 bytes (20-29, radio/aprs.h APRS_Pack); 0s = not set */
 	EXT_MAGIC_VALUE = 0xA5,
@@ -3324,9 +3474,11 @@ static void start_from_stock(void)
 	if (ext_ok() && gStock.ext[EXT_VOLUME] <= 15)
 		gVfo.volume = gStock.ext[EXT_VOLUME];
 	/* stored + 1, so the 0 of a log saved before these bytes existed means "not set"; bad values fall back to HAM */
-	if (ext_ok() && gStock.ext[EXT_TXLOCK] && gStock.ext[EXT_REGION])
-		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)((gStock.ext[EXT_REGION] & 0x0Fu) - 1u));
+	if (ext_ok() && (gStock.ext[EXT_TXLOCK] & 0x0Fu) && (gStock.ext[EXT_REGION] & 0x0Fu))
+		TXLOCK_Set((TxLock_t)((gStock.ext[EXT_TXLOCK] & 0x0Fu) - 1u), (Region_t)((gStock.ext[EXT_REGION] & 0x0Fu) - 1u));
+	s_start_set = ext_ok() && (gStock.ext[EXT_TXLOCK] >> 4 & 7u) < START_N ? (uint8_t)(gStock.ext[EXT_TXLOCK] >> 4 & 7u) : 0;   /* MISST */
 	s_saver_set = ext_ok() && (gStock.ext[EXT_REGION] >> 4 & 7u) < SAVER_N ? (uint8_t)(gStock.ext[EXT_REGION] >> 4 & 7u) : 0;   /* MISST */
+	s_style_set = ext_ok() && (gStock.ext[EXT_REGION] & 0x80u) ? 1 : 0;   /* MISST */
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
@@ -3341,8 +3493,11 @@ static void start_from_stock(void)
 		uint16_t f = (uint16_t)(gStock.ext[EXT_FM] | gStock.ext[EXT_FM + 1] << 8);
 		if (f >= 6400u && f <= 10800u)
 			s_fm_10k = f;
-		if (gStock.ext[EXT_FM_VOL] && gStock.ext[EXT_FM_VOL] <= 16u)
-			s_fm_vol = (uint8_t)(gStock.ext[EXT_FM_VOL] - 1u);
+		if ((gStock.ext[EXT_FM_VOL] & 0x1Fu) && (gStock.ext[EXT_FM_VOL] & 0x1Fu) <= 16u)
+			s_fm_vol = (uint8_t)((gStock.ext[EXT_FM_VOL] & 0x1Fu) - 1u);
+		s_ptt_mode = gStock.ext[EXT_FM_VOL] >> 5 & 1u;   /* MISST */
+		s_dw_reply = gStock.ext[EXT_FM_VOL] >> 6 & 1u;
+		s_rxled = gStock.ext[EXT_FM_VOL] >> 7 & 1u;
 		if (DEBUGGING && (gStock.ext[EXT_DEBUG] & 3u))
 			gDebug = (gStock.ext[EXT_DEBUG] & 3u) == 2u;   /* as it was left (Sean, 2026-11-27) */
 		for (int i = 0; i < 10; i++)
@@ -3507,14 +3662,14 @@ static void save_now(void)
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
-	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
-	gStock.ext[EXT_REGION] = (uint8_t)((TXLOCK_Region() + 1u) | s_saver_set << 4);
+	gStock.ext[EXT_TXLOCK] = (uint8_t)((TXLOCK_Mode() + 1u) | s_start_set << 4);
+	gStock.ext[EXT_REGION] = (uint8_t)((TXLOCK_Region() + 1u) | s_saver_set << 4 | s_style_set << 7);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)((s_sleep_set + 1u) | s_roger_tone << 4);   /* MISST: roger tone above */
 	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | s_tpt_set << 4);        /* MISST: talk permit above */
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
-	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
+	gStock.ext[EXT_FM_VOL] = (uint8_t)((s_fm_vol <= 15u ? s_fm_vol + 1u : 0u) | s_ptt_mode << 5 | s_dw_reply << 6 | s_rxled << 7);
 	gStock.ext[EXT_DEBUG] = (uint8_t)((DEBUGGING ? gDebug + 1u : gStock.ext[EXT_DEBUG] & 3u) | (s_key_act[K_LAMP] + 1u) << 2);
 	for (int i = 0; i < 10; i++)
 		gStock.ext[EXT_APRS + i] = s_aprs[i];
@@ -3685,6 +3840,8 @@ void APP_Init(void)
 	else
 		app_open(&APP_FM);
 #endif
+	if (!CRASH_Safe())
+		start_sound(s_start_set);        /* MISST: START SOUND; start_tick plays it on */
 }
 
 /* Backlight as the stock setting 0x03: 0 always on, 1-4 = 5/10/15/20 s after the last key, PTT or signal. */
@@ -3759,18 +3916,20 @@ static bool tx_busy_locked(void)
 static void tot_tick(void)
 {
 	uint8_t tot = gStock.raw[SET_TOT];
+	/* MISST: ONE PUSH keeps a limit even with TX TIME OUT off */
+	uint32_t lim = tot && tot <= 12 ? 15000u * tot : s_ptt_mode ? ONEPUSH_MAX_MS : 0;
 
 	if (RADIO_State() != RADIO_TX) {
 		s_tx_ms = 0;
 		return;
 	}
 	s_tot_left_s = 0;
-	if (tot && tot <= 12 && (s_tx_ms += APP_TICK_MS) + 10000u >= 15000u * tot && s_tx_ms < 15000u * tot) {
+	if (lim && (s_tx_ms += APP_TICK_MS) + 10000u >= lim && s_tx_ms < lim) {
 		/* the last 10 s (K5 feature 4.23, visual): "TX ENDS 9S" and the red LED blinking */
-		s_tot_left_s = (uint8_t)((15000u * tot - s_tx_ms + 999u) / 1000u);
+		s_tot_left_s = (uint8_t)((lim - s_tx_ms + 999u) / 1000u);
 		IO_LedTx((s_tx_ms / 250u) % 2u == 0);
 	}
-	if (tot && tot <= 12 && s_tx_ms >= 15000u * tot) {
+	if (lim && s_tx_ms >= lim) {
 		RADIO_EndTx();
 		s_tot_hit = s_tx_refused = true;
 		s_tx_why = "TX TIME OUT";
@@ -4656,6 +4815,32 @@ void APP_Tick(void)
 		ptt_a = ptt_b = false;
 	}
 	ptt = ptt_a || ptt_b;
+	{   /* MISST: PTT MODE ONE PUSH: a press latches transmit on its side; the next press, a refusal or the time-out ends it */
+		static bool was, latched, on_a;
+		if (!s_ptt_mode)
+			latched = false;
+		else {
+			if (ptt && !was) {
+				if (latched)
+					latched = false;
+				else {
+					latched = true;
+					on_a = ptt_a;
+				}
+			}
+			was = ptt;
+			if (latched && s_ptt_down && RADIO_State() != RADIO_TX)
+				latched = false;         /* refused, or TX TIME OUT */
+			ptt_a = latched && on_a;
+			ptt_b = latched && !on_a;
+			ptt = latched;
+		}
+	}
+	if (RADIO_State() == RADIO_RX_OPEN) {   /* MISST: DW REPLY's side */
+		s_heard_side = (uint8_t)(s_active ^ (s_peek ? 1u : 0u));
+		s_heard_at = SYSTEM_Ms();
+		s_heard_any = true;
+	}
 	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
 		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
 	if (s_ptt_call)
@@ -4696,6 +4881,9 @@ void APP_Tick(void)
 		 * swapped in for the transmission and swapped back when it ends (s_tx_swapped). Only A/B changes the
 		 * selected side (Sean, 2026-11-24: PTT-B used to make B the selected side, and PTT-A sent on B then). */
 		uint8_t want = s_ptt_here ? s_active : ptt_a ? 0u : 1u;
+		if (!s_ptt_here && s_dw_reply && gStock.raw[SET_DUAL_WATCH] && s_heard_any
+		    && SYSTEM_Ms() - s_heard_at < REPLY_MS)
+			want = s_heard_side;         /* MISST: DW REPLY, answer where it was heard */
 		if (s_active != want) {
 			side_switch();
 			s_tx_swapped = !s_tx_swapped;
@@ -4763,6 +4951,18 @@ void APP_Tick(void)
 #if APP_FM_ENABLE
 	FMRX_BeepTick(APP_TICK_MS);          /* keeps the beep's samples coming; the DAC off after 3 s quiet */
 #endif
+	start_tick();                        /* MISST: the START SOUND's next note */
+	clock_tick();
+#if RADIO_ENABLE_TX
+	if (RADIO_State() == RADIO_TX) {     /* MISST: the mic level bar */
+		uint16_t a = ADC_Read(ADC_CH_PA1, 1);
+		uint8_t m = a == 0xFFFFu ? 0 : (uint8_t)(a >> 2 > 255u ? 255u : a >> 2);
+		s_mic = m > s_mic ? m : s_mic > 3u ? (uint8_t)(s_mic - 3u) : 0;
+	} else
+		s_mic = 0;
+#endif
+	if (s_rxled && RADIO_State() == RADIO_RX_OPEN)
+		IO_LedRx(SYSTEM_Ms() / 250u % 2u == 0);   /* MISST: RX LED BLINK */
 	{
 		static RadioState_t last;
 		RadioState_t st = RADIO_State();
@@ -5105,13 +5305,12 @@ static bool is_setting(int id)           /* a menu row that is a value to change
 	case M_KEYTEST:
 #endif
 	case M_PCINST:                       /* not over the link */
+	case M_REGION: case M_TXLOCK:        /* MISST: where it may transmit, only on the radio itself */
 		return false;
 	case M_NAME:
 		return SETTINGS_ENABLE_SAVE && s_xf_ok;
 	case M_CHNAME: case M_SCANADD:       /* the channel the radio is on */
 		return SETTINGS_ENABLE_SAVE && s_xf_ok && s_mr && s_ch >= 0;
-	case M_REGION:
-		return !TXLOCK_RegionFixed();
 	default:
 		return true;
 	}
@@ -5536,6 +5735,8 @@ void APP_MonState(char *out, unsigned max)
 	for (q = RADIO_Carrier() ? " carrier" : " quiet"; *q; ) *o++ = *q++;
 	if (s_saver)                         /* MISST: the screensaver is on the screen */
 		for (q = " saver"; *q; ) *o++ = *q++;
+	if (s_start)                         /* MISST: the START SOUND is playing */
+		for (q = " start"; *q; ) *o++ = *q++;
 	for (q = s_mr ? " MR " : " VFO "; *q; ) *o++ = *q++;
 	o = APPS_PutInt(o, s_ch);
 	for (q = " up_ms "; *q; ) *o++ = *q++;

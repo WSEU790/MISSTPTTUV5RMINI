@@ -47,7 +47,7 @@ way `make ufw` does.
 The page keeps the rules of the Python tools: the stock file must be exactly the picked kind's; the app must carry
 an update mode (the `mkufw.py` guard); before flashing, the container, CRCs, pinned loader, flash area, stock bytes
 outside the app window and the update mode are checked (`check_image`), and the radio is only sent bytes of that
-image that it asked for. Transmit is limited by the firmware itself (TX LOCK = HAM by default).
+image that it asked for. Transmit is limited by the firmware itself (TX LOCK = HAM, or HAM+GMRS in MISST, by default).
 
 ## How it works
 

@@ -26,7 +26,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | # | Feature | Status | Notes |
 | --- | --- | --- | --- |
 | 1.1 | Output power levels: Low 1-5 (20 mW to 1 W), Mid, High, User (`SetPwr`) | partial | Low and High from the radio's calibration [3.2]; more levels need the PA bias table extended |
-| 1.2 | S-meter calibrated to IARU Region 1 (S0 to S9+), Classic and Tiny styles | partial | we draw an RSSI bar [3.4]; calibration to S-units todo |
+| 1.2 | S-meter calibrated to IARU Region 1 (S0 to S9+), Classic and Tiny styles | partial | MISST: S0-S9, S9+10..+60 on the cards (S9 = -93 dBm from the RSSI); not checked against a signal generator, one style |
 | 1.3 | Narrow FM bandwidth: 12.5 or 6.25 kHz (`SetNFM`) | partial | wide and narrow (12.5) only |
 | 1.4 | Per-channel TX lock | partial | we have RX ONLY channels; a per-channel lock flag todo |
 | 1.5 | RX audio volume in software (`SetVol`) | have | VOLUME menu item (BK4819 AF gain) |
@@ -46,7 +46,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | # | Feature | Status | Notes |
 | --- | --- | --- | --- |
 | 2.1 | Full Watch: VFO A, VFO B and two priority channels (`RxMode`) | partial | dual watch A/B, works on a radio [3.8]; priority channels todo |
-| 2.2 | Respond on the channel that opened, or always TX on the main VFO | todo | |
+| 2.2 | Respond on the channel that opened, or always TX on the main VFO | partial | MISST: DW REPLY (5 s after a signal, with dual watch); not on a radio |
 | 2.3 | 24 named scan lists + ALL + MIX, chosen while scanning (`00`-`25`) | partial | one scan flag per channel (stock); lists need room in our channel bytes |
 | 2.4 | Long-press MENU while scanning excludes the channel; up to 64 frequency exclusions | have | scan stopped on a signal: `0` skips it (any channel, 16 frequencies), `1` takes all back; until power-off. PC-checked only |
 | 2.5 | Fast scan, about 150 frequencies per second | have | `ENABLE_FAST_SCAN`: about 4 ms a step until a level is heard; PC-checked only |
@@ -70,13 +70,13 @@ this radio (reason given). ROADMAP rows in brackets.
 | --- | --- | --- | --- |
 | 4.1 | Display modes: MAIN ONLY, DUAL, FULL, CROSS | partial | we always show both sides |
 | 4.2 | RX activity on the active VFO, last-RX indication, RX and TX timers (`SetTmr`) | partial | RX/TX icons, "TX 0:42" / "RX 0:05" on the bottom line, how long ago each side was last heard |
-| 4.3 | RX LED blink option | todo | |
+| 4.3 | RX LED blink option | have | MISST: RX LED STEADY / BLINK; not on a radio |
 | 4.4 | Squelch, step, CTCSS/DCS shown on the VFO screen | have | squelch on the status bar, tones as tags |
 | 4.5 | Channel name + frequency display | have | name large, number and frequency small (2026-11-24) |
 | 4.6 | Channel name editing in the menu | have | MENU → CHANNEL → CH NAME, typed with keypad letters (F numbers; one typing service for every text field, docs/RADIO.md "Typing text"); PC-tested only |
 | 4.7 | Better frequency and channel entry | partial | 6 digits, 3-digit channel |
 | 4.8 | Battery percentage or voltage on the status bar | have | MENU → BATTERY: ICON, PERCENT, VOLTS; percent from the radio's calibrated battery thresholds, so it agrees with the bars (a two-cell pack: 6.1 V empty, 8.0 V full) |
-| 4.9 | Mic level bar while transmitting; audio level display | todo | the mic ADC is read for VOX already |
+| 4.9 | Mic level bar while transmitting; audio level display | partial | MISST: the mic level on the cards' dots while transmitting (the ADC VOX reads); not on a radio |
 | 4.10 | Backlight: longer times, dimming, smooth fade, quick min/max (F+8, F+9) | partial | stock 5-20 s or always; dimming needs a PWM pin, unknown |
 | 4.11 | Contrast and inverted display (`SetCtr`, `SetInv`) | n/a / todo | contrast is for mono LCDs; inverted colours could be a theme |
 | 4.12 | Power-on message and start-up logo (`PonMsg`) | have | the picture in the external flash, changed from the web page [4.8] |
@@ -89,11 +89,11 @@ this radio (reason given). ROADMAP rows in brackets.
 | 4.19 | F+UP / F+DOWN squelch, saved; F+F1 / F+F2 step | partial | F then UP/DOWN: squelch; also SQUELCH + and SQUELCH - as `=` key actions; F then 1 (or 1 held): next step; PC-checked only |
 | 4.20 | Quick actions: RX mode, main VFO only, wide/narrow, 1750, mute, audio profile, max power, offset removal | partial | `*` toggles wide/narrow; F A/B reverse, F V/M channel to VFO; the rest todo |
 | 4.21 | Long-press EXIT restores the full VFO state | todo | |
-| 4.22 | PTT modes: Classic or OnePush (`SetPTT`) | todo | |
+| 4.22 | PTT modes: Classic or OnePush (`SetPTT`) | have | MISST: PTT MODE HOLD / ONE PUSH, 3 min limit with TX TIME OUT off; not on a radio |
 | 4.23 | Time-out and end-of-transmission alerts: sound, visual, both (`SetTOT`, `SetEOT`) | partial | the last 10 s before the TX time-out: "TX ENDS IN 9S" and the red LED blinking (no beep: it would go on the air); EOT alert todo; PC-checked only |
 | 4.24 | Auto deep-sleep after a time (`SetOff`) | have | MENU → SYSTEM → SLEEP, as F4HWN's: screen off, BK4819 asleep 3 s / listening 200 ms, wakes on a signal, key or PTT; PC-checked only (ROADMAP 4.9) |
 | 4.25 | Audio scope during RX and TX | todo | |
-| 4.26 | Clock on the screen | todo | ours, not Fusion's: ROADMAP 4.7 |
+| 4.26 | Clock on the screen | partial | MISST: set by hand, from the CPU's timer, lost at power-off (ROADMAP 4.7) |
 
 ## Memory, configuration and firmware
 

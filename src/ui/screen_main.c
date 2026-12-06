@@ -268,12 +268,291 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		draw_tags(s, (uint8_t)(y + 35), active);
 }
 
+/* ------------------------------------------------------------------------------------------- MISST: cards style
+ * MAIN STYLE CARDS (UI_MainSetStyle): the side keys act on in a large outlined card, its outline blue, green while
+ * receiving and red while transmitting; the frequency large with its last two digits small, outlined tags with the
+ * power at the right, a dotted meter. The other side in a compact card under it. The cards swap when A/B changes
+ * the side. The layout idea is Ferrite's (FerriteFW, for the Radtel RT-950 Pro); this code is our own.
+ *
+ *   y 0-10    status bar, as in the classic style
+ *   y 12-68   the active side's card
+ *   y 72-109  the other side's card
+ *   y 116-127 notifications as in the classic style; key hints when there are none */
+#define C_PANEL  RGB565(20, 27, 36)      /* inside a card */
+#define C_EDGE   RGB565(48, 60, 74)      /* a quiet card's outline, a tag's outline, unlit meter dots */
+#define CA_Y     12u
+#define CA_H     57u
+#define CB_Y     72u
+#define CB_H     38u
+#define DOTS     UI_DOTS
+
+static uint8_t s_style, s_style_shown = 0xFF;
+
+void UI_MainSetStyle(uint8_t style) { s_style = style; }
+
+static uint16_t state_color(const UiSide_t *s, uint16_t idle)
+{
+	return s->state == UI_STATE_TX ? COLOR_TX : s->state == UI_STATE_RX ? COLOR_RX : idle;
+}
+
+static void outline(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t c)
+{
+	ST7735S_FillRect(x, y, w, 1, c);
+	ST7735S_FillRect(x, (uint8_t)(y + h - 1), w, 1, c);
+	ST7735S_FillRect(x, y, 1, h, c);
+	ST7735S_FillRect((uint8_t)(x + w - 1), y, 1, h, c);
+}
+
+static unsigned slen(const char *t)
+{
+	unsigned n = 0;
+	while (t[n])
+		n++;
+	return n;
+}
+
+/* the badge, the label and the state at the right of a card's first line */
+static void card_head(const UiSide_t *s, uint8_t n, uint8_t y, bool big)
+{
+	char b[2] = { n ? 'B' : 'A', 0 }, r[6] = "";
+	uint16_t bc = big ? state_color(s, COLOR_ACCENT) : state_color(s, COLOR_DIM), rc = COLOR_DIM;
+
+	ST7735S_FillRect(4, (uint8_t)(y + 3), 9, 9, bc);
+	UI_PrintString(b, 6, (uint8_t)(y + 4), C_PANEL, bc, 1);
+	UI_PrintPadded(s->label[0] ? s->label : "VFO", 16, (uint8_t)(y + 4), big ? COLOR_DIM : COLOR_DIM, C_PANEL, 12);
+	if (s->state == UI_STATE_RX && s->smeter[0]) {   /* the S-meter reading in place of RX */
+		for (unsigned i = 0; i < 5 && s->smeter[i]; i++)
+			r[i] = s->smeter[i], r[i + 1] = 0;
+		rc = COLOR_RX;
+	} else if (s->state != UI_STATE_IDLE) {
+		r[0] = s->state == UI_STATE_TX ? 'T' : 'R';
+		r[1] = 'X';
+		r[2] = 0;
+		rc = state_color(s, COLOR_DIM);
+	} else if (ago(s)) {
+		for (unsigned i = 0; i < 5 && s->since[i]; i++)
+			r[i] = s->since[i], r[i + 1] = 0;
+		rc = s->since_new ? COLOR_RX : COLOR_DIM;
+	} else if (!big) {
+		r[0] = 'I'; r[1] = 'D'; r[2] = 'L'; r[3] = 'E'; r[4] = 0;
+	}
+	ST7735S_FillRect(94, (uint8_t)(y + 4), 30, 8, C_PANEL);
+	UI_PrintString(r, (uint8_t)(124 - 6 * slen(r) + 1), (uint8_t)(y + 4), rc, C_PANEL, 1);
+}
+
+/* the large frequency (last two digits small), a channel name, or the digits being typed */
+static void card_freq(const UiMain_t *v, const UiSide_t *s, uint8_t y)
+{
+	char b[12];
+	uint16_t c = state_color(s, COLOR_TEXT);
+
+	ST7735S_FillRect(3, (uint8_t)(y + 14), 122, 16, C_PANEL);
+	if (v->entry[0]) {
+		UI_PrintString(v->entry, 4, (uint8_t)(y + 15), COLOR_WARN, C_PANEL, 2);
+		return;
+	}
+	if (s->big[0]) {
+		unsigned len = slen(s->big);
+		if (len <= 9) {
+			UI_PrintString(s->big, 4, (uint8_t)(y + 15), c, C_PANEL, 2);
+		} else {                         /* two small lines, cut at the middle */
+			char l1[13], l2[13];
+			unsigned cut = (len + 1) / 2, i;
+			for (i = 0; i < cut; i++)
+				l1[i] = s->big[i];
+			l1[i] = 0;
+			for (i = 0; cut + i < len && i < 12; i++)
+				l2[i] = s->big[cut + i];
+			l2[i] = 0;
+			UI_PrintString(l1, 4, (uint8_t)(y + 15), c, C_PANEL, 1);
+			UI_PrintString(l2, 4, (uint8_t)(y + 23), c, C_PANEL, 1);
+		}
+		return;
+	}
+	UI_FormatFreq(b, s->freq);
+	unsigned len = slen(b);
+	char tail[3] = { b[len - 2], b[len - 1], 0 };
+	b[len - 2] = 0;
+	uint8_t x = UI_PrintString(b, 4, (uint8_t)(y + 15), c, C_PANEL, 2);
+	UI_PrintString(tail, (uint8_t)(x + 1), (uint8_t)(y + 22), s->state == UI_STATE_IDLE ? COLOR_DIM : c, C_PANEL, 1);
+}
+
+static uint8_t tag(uint8_t x, uint8_t y, const char *t, uint16_t c)
+{
+	uint8_t w = (uint8_t)(6 * slen(t) + 5);
+
+	outline(x, y, w, 11, C_EDGE);
+	UI_PrintString(t, (uint8_t)(x + 3), (uint8_t)(y + 2), c, C_PANEL, 1);
+	return (uint8_t)(x + w + 2);
+}
+
+/* the tone as a tag says it: "T88.5", "D023N", "88.5/D023N" */
+static void tone_text(const UiSide_t *s, char *t)
+{
+	const char *q = s->tone;
+	bool split = false;
+
+	for (const char *r = q; *r; r++)
+		split |= *r == '/';
+	if (s->tone_kind == UI_TONE_CTCSS && !split)
+		*t++ = 'T';
+	while (*q)
+		*t++ = *q++;
+	*t = 0;
+}
+
+static void card_tags(const UiSide_t *s, uint8_t y)
+{
+	uint8_t x = 4, end = 125;
+	char t[16];
+
+	ST7735S_FillRect(3, y, 122, 11, C_PANEL);
+	if (!s->wfm) {                       /* the power at the right */
+		const char *p = s->high_power ? "HIGH" : "LOW";
+		end = (uint8_t)(124 - (6 * slen(p) + 5));
+		tag(end, y, p, s->high_power ? COLOR_WARN : COLOR_INFO);
+	}
+	const char *mode = s->wfm ? "WFM" : s->am > 1 ? "USB" : s->am ? "AM" : "FM";
+	x = tag(x, y, mode, COLOR_INFO);
+	if (!s->wfm)
+		x = tag(x, y, s->narrow ? "N" : "W", COLOR_INFO);
+	if (s->tone_kind != UI_TONE_NONE) {
+		tone_text(s, t);
+		if (x + 6 * slen(t) + 5 < end)
+			x = tag(x, y, t, COLOR_INFO);
+	}
+	if (s->shift && x + 11 < end)
+		tag(x, y, s->shift > 0 ? "+" : "-", COLOR_INFO);
+}
+
+static void card_meter(const UiSide_t *s, uint8_t y)
+{
+	int lit = s->dots >= 0 ? (s->dots > DOTS ? DOTS : s->dots)
+	          : s->meter > 0 ? (s->meter * DOTS + UI_METER_BARS / 2) / UI_METER_BARS : 0;
+	uint16_t c = s->state == UI_STATE_TX ? COLOR_TX : COLOR_RX;
+
+	for (int i = 0; i < DOTS; i++)
+		ST7735S_FillRect((uint8_t)(4 + 6 * i), y, 4, 4, i < lit ? c : C_EDGE);
+}
+
+/* the other side: its name or frequency, and what it is set to in one line */
+static void card_small(const UiSide_t *s, uint8_t y)
+{
+	char b[12], t[32], *p = t;          /* mode, tone (13), shift, power: under 32 */
+
+	ST7735S_FillRect(3, (uint8_t)(y + 14), 122, 20, C_PANEL);
+	UI_FormatFreq(b, s->freq);
+	if (s->big[0]) {
+		char nm[13];
+		unsigned i;
+		for (i = 0; i < 12 && s->big[i]; i++)
+			nm[i] = s->big[i];
+		nm[i] = 0;
+		UI_PrintString(nm, 4, (uint8_t)(y + 15), COLOR_TEXT, C_PANEL, 1);
+		b[slen(b) - 2] = 0;              /* "462.625" at the right */
+		const char *f = b[0] == ' ' ? b + 1 : b;
+		UI_PrintString(f, (uint8_t)(124 - 6 * slen(f) + 1), (uint8_t)(y + 15), COLOR_DIM, C_PANEL, 1);
+	} else
+		UI_PrintString(b[0] == ' ' ? b + 1 : b, 4, (uint8_t)(y + 15), COLOR_TEXT, C_PANEL, 1);
+	const char *m = s->wfm ? "WFM" : s->am > 1 ? "USB" : s->am ? "AM" : "FM";
+	while (*m)
+		*p++ = *m++;
+	if (!s->wfm) {
+		*p++ = '-';
+		*p++ = s->narrow ? 'N' : 'W';
+	}
+	if (s->tone_kind != UI_TONE_NONE) {
+		*p++ = ' ';
+		tone_text(s, p);
+		while (*p)
+			p++;
+	}
+	if (s->shift) {
+		*p++ = ' ';
+		*p++ = s->shift > 0 ? '+' : '-';
+	}
+	if (!s->wfm) {
+		*p++ = ' ';
+		*p++ = s->high_power ? 'H' : 'L';
+	}
+	*p = 0;
+	t[20] = 0;
+	UI_PrintString(t, 4, (uint8_t)(y + 25), COLOR_DIM, C_PANEL, 1);
+}
+
+static bool tags_differ(const UiSide_t *s, const UiSide_t *o)
+{
+	return s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->high_power != o->high_power
+	       || s->shift != o->shift || s->tone_kind != o->tone_kind || differ(s->tone, o->tone);
+}
+
+static bool head_differs(const UiSide_t *s, const UiSide_t *o)
+{
+	return s->state != o->state || differ(s->label, o->label) || ago(s) != ago(o) || differ(s->since, o->since)
+	       || s->since_new != o->since_new || differ(s->smeter, o->smeter);
+}
+
+static void draw_cards(const UiMain_t *v, bool full)
+{
+	const UiMain_t *o = &s_shown;
+	uint8_t a = v->active ? 1 : 0, b = (uint8_t)(1 - a);
+	const UiSide_t *s = &v->side[a], *os = &o->side[a], *t = &v->side[b], *ot = &o->side[b];
+
+	if (v->active != o->active)
+		full = true;                     /* the cards swap */
+	if (full) {
+		ST7735S_FillRect(2, CA_Y + 1, 124, CA_H - 2, C_PANEL);
+		ST7735S_FillRect(2, CB_Y + 1, 124, CB_H - 2, C_PANEL);
+		outline(1, CB_Y, 126, CB_H, C_EDGE);
+	}
+	/* the active side */
+	if (full || s->state != os->state)
+		outline(1, CA_Y, 126, CA_H, state_color(s, COLOR_ACCENT));
+	if (full || head_differs(s, os))
+		card_head(s, a, CA_Y, true);
+	if (full || s->freq != os->freq || differ(s->big, os->big) || s->state != os->state || differ(v->entry, o->entry))
+		card_freq(v, s, CA_Y);
+	if (full || tags_differ(s, os))
+		card_tags(s, CA_Y + 33u);
+	if (full || s->meter != os->meter || s->dots != os->dots || s->state != os->state)
+		card_meter(s, CA_Y + 48u);
+	/* the other side */
+	if (full || head_differs(t, ot))
+		card_head(t, b, CB_Y, false);
+	if (full || t->freq != ot->freq || differ(t->big, ot->big) || tags_differ(t, ot))
+		card_small(t, CB_Y);
+	/* notifications, or the keys */
+	if (full || differ(v->bottom, o->bottom) || v->bottom_color != o->bottom_color || differ(v->clock, o->clock)) {
+		if (v->bottom[0])
+			UI_PrintPadded(v->bottom, 0, BOTTOM_Y + 2, v->bottom_color, COLOR_BG, 21);
+		else {
+			ST7735S_FillRect(0, BOTTOM_Y, LCD_WIDTH, LCD_HEIGHT - BOTTOM_Y, COLOR_BG);
+			uint8_t x = UI_PrintString("A/B", 2, BOTTOM_Y + 2, COLOR_TEXT, COLOR_BG, 1);
+			UI_PrintString(" SIDE", x, BOTTOM_Y + 2, COLOR_DIM, COLOR_BG, 1);
+			if (v->clock[0])             /* the clock in place of the MENU hint */
+				UI_PrintString(v->clock, (uint8_t)(126 - 6 * slen(v->clock) + 1), BOTTOM_Y + 2, COLOR_TEXT, COLOR_BG, 1);
+			else {
+				x = UI_PrintString("MENU", 70, BOTTOM_Y + 2, COLOR_TEXT, COLOR_BG, 1);
+				UI_PrintString(" SET", x, BOTTOM_Y + 2, COLOR_DIM, COLOR_BG, 1);
+			}
+		}
+	}
+}
+
 /* ------------------------------------------------------------------------------------------- whole screen */
 void UI_MainDraw(const UiMain_t *v, bool full)
 {
+	if (s_style != s_style_shown)
+		full = true;
+	s_style_shown = s_style;
 	if (full)
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
 	draw_status(v, full);
+	if (s_style == UI_STYLE_CARDS) {
+		draw_cards(v, full);
+		s_shown = *v;
+		return;
+	}
 	draw_side(v, 0, full);
 	draw_side(v, 1, full);
 	if (full || differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color)
