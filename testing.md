@@ -396,6 +396,16 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[ \] CARDS mic level: while transmitting the dots move with the voice, few when quiet, most when shouting
 - \[ \] PTT MODE ONE PUSH: a press transmits, the next press stops; PTT-B on side B; TX TIME OUT ends it and the next press starts again; with TX TIME OUT off it stops after 3 minutes
 - \[ \] DW REPLY ON with dual watch: a call heard on B, then PTT-A within 5 s transmits on B; after 5 s PTT-A is side A again
+- \[ \] DW REPLY with SQUELCH 0 or MONITOR on and no signal: each PTT stays on its own side
 - \[ \] RX LED BLINK: the green LED blinks while receiving, off when it ends; STEADY as before
 - \[ \] CLOCK HOUR / CLOCK MIN: the time at the bottom right of the cards, still right after an hour (write down how far off)
+- \[ \] CALL SIGN: typed in MENU → TRANSMIT, kept after switching off and on; MISST or 12345 refused (NOT A CALL SIGN); set over the link too
+- \[ \] RPT CHECK with no call sign: SET CALL SIGN FIRST, nothing transmitted
+- \[ \] RPT CHECK on a GMRS repeater channel (D315N, +5 MHz): the call sign heard in Morse on a second radio, then HIT with an S reading and a tail length that look right
+- \[ \] RPT CHECK with the wrong transmit tone: NO ANSWER; with the wrong receive tone: NO TONE MATCH
+- \[ \] RPT CHECK while someone is talking on the channel: CHANNEL BUSY, nothing transmitted; PTT during the check stops it
+- \[ \] RPT CHECK from a key in BUTTON MAP
+- \[ \] AUTO ID ON: the first transmission after power-on ends with the call sign in Morse, then the roger; the next ones don't, until 15 min (GMRS call) or 10 min (amateur) have passed
+- \[ \] AUTO ID: PTT pressed during the ID cuts it and transmits; the ID on the other side's PTT (side B) is sent on B; VOX doesn't cut it
+- \[ \] AUTO ID kept after switching off and on
 - \[ \] PTT MODE, DW REPLY, RX LED kept after switching off and on; the FM radio's volume kept too

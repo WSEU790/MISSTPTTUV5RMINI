@@ -2,6 +2,9 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-06T23:00:00Z', text: 'RPT CHECK: key a repeater with your call sign, see the tail' },
+  { at: '2026-12-06T23:00:00Z', text: 'AUTO ID: your call sign in Morse every 15 min (10 for ham)' },
+  { at: '2026-12-06T23:00:00Z', text: 'DW REPLY ignores squelch 0 and MONITOR' },
   { at: '2026-12-01T23:30:00Z', text: 'FM RADIO: a call on your channel is caught much sooner' },
   { at: '2026-12-01T22:40:00Z', text: 'PC INSTALL, APPS+SYS: system updates by cable too' },
   { at: '2026-12-01T20:00:00Z', text: 'PC INSTALL, hidden menu: apps by cable without MENU' },

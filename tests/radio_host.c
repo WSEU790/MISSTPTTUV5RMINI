@@ -8,6 +8,7 @@
 #include "store/calib.h"
 #include "store/channels.h"
 #include "radio/dualwatch.h"
+#include "radio/rptcheck.h"
 #include "radio/dtmfseq.h"
 #include "radio/scan.h"
 #include "radio/vox.h"
@@ -339,6 +340,69 @@ int main(void)
 		SCAN_Start(+1, SCAN_RESUME_TIME, 10);
 		SCAN_Stop();
 		CHECK(SCAN_Tick(false) == SCAN_IDLE, "stopped");
+	}
+
+	/* MISST REPEATER CHECK and AUTO ID */
+	{
+		RptCheck_t r;
+		int i, t;
+		bool done = false;
+
+		CHECK(RPT_CallValid("WRAB123") && RPT_CallValid("KAE1234") && RPT_CallValid("KD2ABC") && RPT_CallValid("W1AW")
+		      && RPT_CallValid("VE3/W1AW"), "call signs: GMRS and amateur pass");
+		CHECK(!RPT_CallValid("") && !RPT_CallValid("AB") && !RPT_CallValid("MISST") && !RPT_CallValid("12345")
+		      && !RPT_CallValid("wrab123") && !RPT_CallValid("WR AB123") && !RPT_CallValid("/W1AW")
+		      && !RPT_CallValid("W1AW/") && !RPT_CallValid("ABCDEFGH123"), "call signs: names, numbers, lower case refused");
+		CHECK(RPT_IdEveryMs("WRAB123") == 900000u && RPT_IdEveryMs("KAE1234") == 900000u, "AUTO ID: GMRS every 15 min");
+		CHECK(RPT_IdEveryMs("KD2ABC") == 600000u && RPT_IdEveryMs("W1AW") == 600000u && RPT_IdEveryMs("VE3/W1A")
+		      == 600000u, "AUTO ID: amateur every 10 min");
+
+		/* nothing comes back */
+		RPT_Listen(&r);
+		for (t = 0; !done && t < 5000; t += 10)
+			done = RPT_Tick(&r, 10, false, false, -130);
+		CHECK(done && !r.hit && t == RPT_HIT_MS, "RPT: no answer, over after 1 s");
+
+		/* a stale carrier in the first 80 ms (the receiver coming back) does not count */
+		RPT_Listen(&r);
+		for (t = 0, done = false; !done && t < 5000; t += 10)
+			done = RPT_Tick(&r, 10, t < 70, t < 70, -60);
+		CHECK(done && !r.hit, "RPT: a carrier only while settling is not a hit");
+
+		/* a tail of 1.8 s at -80 dBm, the tone matched; a 100 ms drop-out in it does not end it */
+		RPT_Listen(&r);
+		for (i = 0, done = false; !done && i < 1000; i++) {
+			int ms = (i + 1) * 10;
+			bool c = ms >= 150 && ms <= 1800 && !(ms > 900 && ms <= 1000);
+			done = RPT_Tick(&r, 10, c, c, ms == 500 ? -80 : -90);
+		}
+		CHECK(done && r.hit && r.opened && !r.long_tail, "RPT: hit");
+		CHECK(r.last_ms == 1800 && r.peak_dbm == -80, "RPT: tail 1.8 s, the peak kept");
+
+		/* a carrier that never opens the squelch: the receive tone is wrong */
+		RPT_Listen(&r);
+		for (i = 0, done = false; !done && i < 1000; i++)
+			done = RPT_Tick(&r, 10, i < 50, false, -70);
+		CHECK(done && r.hit && !r.opened, "RPT: carrier without the tone");
+
+		/* still there after 6 s */
+		RPT_Listen(&r);
+		for (i = 0, done = false; !done && i < 1000; i++)
+			done = RPT_Tick(&r, 10, true, true, -70);
+		CHECK(done && r.long_tail && r.ms == RPT_MAX_MS, "RPT: a long tail stops at 6 s");
+	}
+
+	/* MISST DW REPLY: the side heard last, for 5 s after the signal ends */
+	{
+		CHECK(DW_ReplySide(1000) == -1, "DW REPLY: nothing heard yet");
+		DW_Heard(1, 1000);
+		DW_Heard(1, 3000);                 /* still open at 3 s */
+		CHECK(DW_ReplySide(3000) == 1 && DW_ReplySide(7999) == 1, "DW REPLY: B for 5 s after the signal");
+		CHECK(DW_ReplySide(8000) == -1, "DW REPLY: own side again after 5 s");
+		DW_Heard(0, 9000);
+		CHECK(DW_ReplySide(9100) == 0, "DW REPLY: A when A heard last");
+		DW_Heard(1, 0xFFFFFF00u);
+		CHECK(DW_ReplySide(0x00000100u) == 1, "DW REPLY: across the timer wrapping");
 	}
 
 	/* dual watch timing */

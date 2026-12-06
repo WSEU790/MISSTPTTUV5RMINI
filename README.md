@@ -39,6 +39,19 @@ line shows notifications as before, and the A/B and MENU keys when there are non
 [Ferrite](https://github.com/FerriteFW/ferrite)'s main screen (firmware for the Radtel RT-950 Pro); the code is MISST's
 own. `python tests/ui_preview.py` draws it on the PC (`build/ui/main_cards_*.png`).
 
+MENU → TRANSMIT → CALL SIGN: your GMRS or amateur licence's call sign (like WRAB123 or KD2ABC; the radio refuses
+anything that isn't shaped like one). Two things use it, and neither works without it:
+
+- **RPT CHECK** (MENU → TRANSMIT, or a key in BUTTON MAP): one press transmits on the selected channel, with its tone,
+  sends your call sign in Morse at 20 words a minute, lets go and listens for the repeater's tail. The bottom line then
+  says `HIT S7 TAIL 1.8S` (it came back: how strong and how long), `NO TONE MATCH S7` (a carrier came back but your
+  receive tone never opened the squelch: check RX TONE) or `RPT: NO ANSWER`. It won't start while someone is on the
+  channel. PTT stops it.
+- **AUTO ID** (MENU → TRANSMIT, OFF at first): when you let go of PTT and your call sign is due, the radio sends it in
+  Morse before it stops transmitting. Due means not sent since power-on, or 15 minutes since the last time for a GMRS
+  call (47 CFR 95.1751), 10 minutes for an amateur call (97.119). It never transmits by itself: no conversation, no ID.
+  An RPT CHECK counts as an ID. Pressing PTT during the ID cuts it short.
+
 On the cards, a signal shows its S-meter reading (S0 to S9, then S9+10 to S9+60: IARU Region 1, S9 = -93 dBm, from
 the radio's RSSI, not checked against a signal generator) in place of RX, and the dots follow it; while transmitting the
 dots show the microphone's level. MENU → TRANSMIT → PTT MODE: HOLD (as always) or ONE PUSH, where a press starts

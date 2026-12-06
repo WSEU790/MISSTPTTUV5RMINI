@@ -44,6 +44,16 @@ for (let i = 0; i < 40; i++) await link.cmd('ping');
 await read();
 check(rows['CLOCK HOUR'].value === '13' && rows['CLOCK MIN'].value === '59', `the clock kept (${rows['CLOCK HOUR'].value}:${rows['CLOCK MIN'].value})`);
 check((await putSetting(link, rows['PTT MODE'].id, 0)).value === 'HOLD', 'PTT MODE back to HOLD');
+// CALL SIGN, AUTO ID (RPT CHECK transmits: only on the radio, not over the link)
+check(rows['CALL SIGN'] && rows['CALL SIGN'].value === '', `CALL SIGN there, empty at first (${rows['CALL SIGN']?.value})`);
+check(rows['AUTO ID']?.value === 'OFF', `AUTO ID there, OFF at first (${rows['AUTO ID']?.value})`);
+check(!rows['RPT CHECK'], 'RPT CHECK not over the link');
+let refused = false;
+try { await putSetting(link, rows['CALL SIGN'].id, 'MISST'); } catch (e) { refused = /call sign/.test(e.message); }
+check(refused, 'CALL SIGN: MISST refused');
+check((await putSetting(link, rows['CALL SIGN'].id, 'wrab123')).value === 'WRAB123', 'CALL SIGN: wrab123 kept as WRAB123');
+check((await putSetting(link, rows['AUTO ID'].id, 1)).value === 'ON', 'AUTO ID ON');
+check((await putSetting(link, rows['CALL SIGN'].id, '')).value === '', 'CALL SIGN cleared');
 check(/screen MAIN/.test((await link.cmd('state'))[0]), 'still the main screen');
 p.stdin.write('QUIT\n');
 p.kill();

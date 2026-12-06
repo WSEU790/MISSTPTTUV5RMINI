@@ -33,4 +33,11 @@ bool       DW_Waiting(void);               /* paused on the active side after a 
 /* Every tick. busy: something needs the active side (PTT, scan, entry, menu). open: a carrier now. */
 DwAction_t DW_Tick(bool enabled, bool busy, bool open, uint16_t tick_ms);
 
+/* MISST DW REPLY: the side (0 = A, 1 = B) a signal was last heard on, for DW_REPLY_MS after it ended; app/app.c calls
+ * DW_Heard each tick a real signal is heard (the squelch open and a carrier, so not squelch 0's or MONITOR's open
+ * audio). DW_ReplySide: that side, or -1 if nothing was heard in the last DW_REPLY_MS. */
+#define DW_REPLY_MS 5000u
+void       DW_Heard(uint8_t side, uint32_t now_ms);
+int        DW_ReplySide(uint32_t now_ms);
+
 #endif

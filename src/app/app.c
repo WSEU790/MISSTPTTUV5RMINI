@@ -31,6 +31,7 @@
 #include "radio/dualwatch.h"
 #include "radio/dtmfseq.h"
 #include "radio/morse.h"
+#include "radio/rptcheck.h"
 #include "radio/scan.h"
 #include "radio/vox.h"
 #include "store/settings.h"
@@ -503,9 +504,9 @@ static int8_t   s_meter_kept = -1;       /* the active side's meter while dual w
  * against a signal generator on this radio). */
 static int rssi_dbm(void) { return (int)RADIO_Rssi() / 2 - 160; }
 
-static int8_t smeter(char *t)
+static int8_t smeter_of(int dbm, char *t)
 {
-	int dbm = rssi_dbm(), s, over;
+	int s, over;
 
 	if (dbm <= -93) {
 		s = (dbm + 147) / 6;
@@ -525,6 +526,7 @@ static int8_t smeter(char *t)
 		t[2] = 0;
 	return (int8_t)(12 + (over / 10) * 2 > UI_DOTS ? UI_DOTS : 12 + (over / 10) * 2);
 }
+static int8_t smeter(char *t) { return smeter_of(rssi_dbm(), t); }
 
 /* MISST: the mic's level while transmitting (the ADC VOX reads), held at its peak and falling back slowly */
 static uint8_t s_mic;
@@ -910,11 +912,11 @@ static void draw_main(void)
 
 /* ------------------------------------------------------------------------------------------- menu */
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
-       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_SET0 };
+       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_CALL, M_SET0 };
 static const char *const MENU_NAMES[M_SET0] = {
 	"A/B", "DUAL WATCH", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
-	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME",
+	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME", "CALL SIGN",
 };
 
 /* Settings with a menu row each, kept in one byte: a list of names, or a number shown as add + mul x value with a unit
@@ -942,12 +944,12 @@ static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30
  * are SPECTRUM, SIG METER, FREQ COPY and WEATHER from before any app could be picked (start_from_stock). MONITOR on a key
  * that is held: open while it is; else on until pressed again. While transmitting, = held always sends 1750 Hz. */
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SQL_UP = 12, KA_SQL_DOWN,
-       KA_REVERSE = 15, KA_TOVFO, KA_APP0 = 23, KA_MAX = 63 };
+       KA_REVERSE = 15, KA_TOVFO, KA_RPTCHK, KA_APP0 = 23, KA_MAX = 63 };
 static const char *const L_KEYACT[] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
                                         "LAMP", "DUAL WATCH", "KEY LOCK",
-                                        "SQUELCH +", "SQUELCH -", "REVERSE", "CH TO VFO" };
+                                        "SQUELCH +", "SQUELCH -", "REVERSE", "CH TO VFO", "RPT CHECK" };
 static const uint8_t KA_IDS[] = { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK,
-                                  KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO };   /* as L_KEYACT */
+                                  KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO, KA_RPTCHK };   /* as L_KEYACT */
 #define KA_N ((int)sizeof KA_IDS)
 enum { K_EQ, K_EQ2, K_EQHOLD, K_LAMP, K_AB, K_VM, K_MENU, K_COUNT };
 static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAMP };
@@ -980,13 +982,12 @@ static const char *const L_STYLE[] = { "CARDS", "CLASSIC" };
 /* MISST: PTT MODE (HOLD, ONE PUSH: a press starts, the next ends), DW REPLY (within 5 s of a signal either PTT answers on
  * the side that heard it, with dual watch on), RX LED (STEADY, BLINK). Bits 5, 6, 7 of EXT_FM_VOL. */
 static uint8_t s_ptt_mode, s_dw_reply, s_rxled;
+static uint8_t s_auto_id;                /* MISST: AUTO ID (bit 7 of EXT_TXLOCK): the call sign in Morse when PTT is let
+                                          * go, if it is due (RPT_IdEveryMs) */
+static void rpt_start(void);             /* MISST: REPEATER CHECK, below */
 static const char *const L_PTTMODE[] = { "HOLD", "ONE PUSH" };
 static const char *const L_RXLED[] = { "STEADY", "BLINK" };
 #define ONEPUSH_MAX_MS 180000u           /* ONE PUSH with TX TIME OUT off: transmit ends after 3 minutes */
-#define REPLY_MS       5000u
-static uint8_t  s_heard_side;            /* the side a signal was last heard on (DW REPLY) */
-static uint32_t s_heard_at;
-static bool     s_heard_any;
 /* MISST: CLOCK, a software clock from the millisecond timer: set with CLOCK HOUR / CLOCK MIN, lost at power-off (the
  * radio has no clock crystal, ROADMAP 4.7). Shown on the cards' bottom line. */
 static uint8_t  s_clk_h, s_clk_m;
@@ -1071,6 +1072,7 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "RX LED",     &s_rxled,           2,  L_RXLED,     0,   0,   0,    false },   /* row 38: MISST */
 	{ "CLOCK HOUR", &s_clk_h,           24, 0,           1,   0,   0,    false },   /* row 39: MISST, not saved */
 	{ "CLOCK MIN",  &s_clk_m,           60, 0,           1,   0,   0,    false },   /* row 40: MISST, not saved */
+	{ "AUTO ID",    &s_auto_id,         2,  L_ONOFF,     0,   0,   0,    false },   /* row 41: MISST */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -1084,11 +1086,12 @@ static const SetItem_t SET_ITEMS[] = {
 #define M_LOCKPTT  (M_SET0 + 23)
 /* Items are numbered by position (draw_menu), so one left out of the build leaves no gap in the numbers. */
 #define M_SLEEPNOW M_SETEND             /* sleep at once */
+#define M_RPTCHK   (M_SLEEPNOW + 1)     /* MISST: REPEATER CHECK */
 #if KEYTEST_ENABLE
-#define M_KEYTEST  (M_SLEEPNOW + 1)
+#define M_KEYTEST  (M_RPTCHK + 1)
 #define M_TASKS    (M_KEYTEST + 1)
 #else
-#define M_TASKS    (M_SLEEPNOW + 1)     /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
+#define M_TASKS    (M_RPTCHK + 1)       /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
 #endif
 #define M_BTNMAP   (M_TASKS + 1)         /* the BUTTON MAP page */
 #define M_ABOUT    (M_BTNMAP + 1)
@@ -1111,7 +1114,7 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, SI(37), M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
-static const uint8_t SEC_TX[] = { SI(36), SI(2), SI(3), SI(4), SI(31), SI(32), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
+static const uint8_t SEC_TX[] = { SI(36), M_RPTCHK, M_CALL, SI(41), SI(2), SI(3), SI(4), SI(31), SI(32), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(35), SI(33), SI(34), SI(39), SI(40), SI(38), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
@@ -1215,6 +1218,7 @@ static const char *menu_name(int i)
 	case M_KEYTEST: return "KEY TEST";
 #endif
 	case M_SLEEPNOW: return "SLEEP NOW";
+	case M_RPTCHK:  return "RPT CHECK";
 	case M_ABOUT:   return "ABOUT";
 	case M_TASKS:   return "TASK MANAGER";
 	case M_BTNMAP:  return "BUTTON MAP";
@@ -1375,7 +1379,7 @@ static uint8_t bw_index(void) { return bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0;
 /* WIDE, NARROW, and BROADCAST where the FM receiver reaches (64-108 MHz) */
 static uint8_t bw_count(void) { return APP_FM_ENABLE && gVfo.freq >= BCAST_MIN && gVfo.freq <= BCAST_MAX ? 3 : 2; }
 
-static bool naming(void) { return s_menu_edit && (s_menu_sel == M_CHNAME || s_menu_sel == M_NAME); }
+static bool naming(void) { return s_menu_edit && (s_menu_sel == M_CHNAME || s_menu_sel == M_NAME || s_menu_sel == M_CALL); }
 
 static const char *menu_value(int i, char *b)
 {
@@ -1451,9 +1455,11 @@ static const char *menu_value(int i, char *b)
 #else
 	case M_CHSAVE: case M_CHDEL: case M_SCANADD: return "NO SAVE";
 #endif
-	case M_SLEEPNOW: case M_BTNMAP: return "PRESS MENU";
+	case M_SLEEPNOW: case M_BTNMAP: case M_RPTCHK: return "PRESS MENU";
 	case M_NAME:
 		return s_menu_edit ? s_name_buf : gRadioName;
+	case M_CALL:
+		return s_menu_edit ? s_name_buf : gCallSign[0] ? gCallSign : "NOT SET";
 	case M_CHNAME:
 		if (s_menu_edit)
 			return s_name_buf;
@@ -1511,6 +1517,20 @@ static const char *put_name(int id, const char *v)
 	Channel_t c;
 	int n = 0;
 
+	if (id == M_CALL) {                  /* MISST: the call sign, upper case, no spaces; "" clears it */
+		char u[RPT_CALL_MAX + 1];
+		while (*v == ' ')
+			v++;
+		for (; v[n] && v[n] != ' '; n++) {
+			if (n >= (int)RPT_CALL_MAX)
+				return "not a call sign (like WRAB123 or KD2ABC)";
+			u[n] = v[n] >= 'a' && v[n] <= 'z' ? (char)(v[n] - 32) : v[n];
+		}
+		u[n] = 0;
+		if (n && !RPT_CallValid(u))
+			return "not a call sign (like WRAB123 or KD2ABC)";
+		return CALL_Set(u) ? "the flash did not take it" : 0;
+	}
 	for (; v[n]; n++)
 		if (n >= 12 || v[n] < 32 || v[n] > 126)
 			return "12 letters at most";
@@ -1545,7 +1565,7 @@ static void menu_change(int i, int dir)
 		return;
 	}
 	switch (i) {
-	case M_NAME: case M_CHNAME:          /* the last character, through what a name may have (ui/textentry.c) */
+	case M_NAME: case M_CHNAME: case M_CALL:   /* the last character, through what a name may have (ui/textentry.c) */
 		TEXT_Key(&s_name_te, dir > 0 ? KEY_UP : KEY_DOWN, SYSTEM_Ms());
 		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
 		return;
@@ -2831,29 +2851,34 @@ static void menu_enter(void)
 		s_sleep_now = true;              /* sleep_tick sleeps once MENU is let go */
 		go(SCREEN_MAIN);
 		return;
-	case M_NAME: case M_CHNAME:
+	case M_RPTCHK:                       /* MISST: on the main screen, where the report shows */
+		go(SCREEN_MAIN);
+		rpt_start();
+		return;
+	case M_NAME: case M_CHNAME: case M_CALL:
 #if SETTINGS_ENABLE_SAVE
 		if (!s_xf_ok || (s_menu_sel == M_CHNAME && (!s_mr || s_ch < 0))) {
 			RADIO_Beep(400, 120);
 			return;
 		}
 		if (!s_menu_edit) {                  /* start: typing after the name as it is (ui/textentry.h) */
-			const char *was = s_menu_sel == M_NAME ? gRadioName : s_ch_name;
-			int k = 0;
-			for (; k < 12 && was[k]; k++)
+			bool call = s_menu_sel == M_CALL;
+			const char *was = s_menu_sel == M_NAME ? gRadioName : call ? gCallSign : s_ch_name;
+			int k = 0, max = call ? (int)RPT_CALL_MAX : 12;
+			for (; k < max && was[k]; k++)
 				s_name_buf[k] = was[k];
 			s_name_buf[k] = 0;
-			TEXT_Start(&s_name_te, s_name_buf, 12, TEXT_NAME);
-			s_name_cur = (int8_t)(k < 12 ? k : 11);
+			TEXT_Start(&s_name_te, s_name_buf, (uint8_t)max, call ? TEXT_CALL : TEXT_NAME);
+			s_name_cur = (int8_t)(k < max ? k : max - 1);
 			s_menu_edit = 1;
 			return;
 		}
 		TEXT_End();
 		s_menu_edit = 0;                     /* MENU again: save it (trailing spaces dropped) */
 		if (put_name(s_menu_sel, s_name_buf))
-			note("SAVE FAILED", COLOR_TX);
+			note(s_menu_sel == M_CALL ? "NOT A CALL SIGN" : "SAVE FAILED", COLOR_TX);
 		else
-			note("NAME SAVED", COLOR_ACCENT);
+			note(s_menu_sel == M_CALL ? "CALL SIGN SAVED" : "NAME SAVED", COLOR_ACCENT);
 #else
 		RADIO_Beep(400, 120);
 #endif
@@ -3479,6 +3504,7 @@ static void start_from_stock(void)
 	s_start_set = ext_ok() && (gStock.ext[EXT_TXLOCK] >> 4 & 7u) < START_N ? (uint8_t)(gStock.ext[EXT_TXLOCK] >> 4 & 7u) : 0;   /* MISST */
 	s_saver_set = ext_ok() && (gStock.ext[EXT_REGION] >> 4 & 7u) < SAVER_N ? (uint8_t)(gStock.ext[EXT_REGION] >> 4 & 7u) : 0;   /* MISST */
 	s_style_set = ext_ok() && (gStock.ext[EXT_REGION] & 0x80u) ? 1 : 0;   /* MISST */
+	s_auto_id = ext_ok() && (gStock.ext[EXT_TXLOCK] & 0x80u) ? 1 : 0;     /* MISST */
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
@@ -3607,9 +3633,13 @@ static void side_switch(void)
 
 /* Tune the other side for a moment. Only the radio settings are swapped in; the screen keeps the active side
  * until the other side opens. */
+static uint32_t s_hop_at;                /* when dual watch last retuned (DW REPLY skips the old side's squelch) */
+
 static void dw_begin(void)
 {
 	Vfo_t keep = gVfo;
+
+	s_hop_at = SYSTEM_Ms();
 
 	side_save();
 	gVfo = s_side[s_active ^ 1u].vfo;
@@ -3625,6 +3655,7 @@ static void dw_end(void)
 		return;
 	s_peek = s_peek_held = false;
 	DW_Reset();
+	s_hop_at = SYSTEM_Ms();
 	gVfo = s_side[s_active].vfo;
 	RADIO_Apply();
 }
@@ -3662,7 +3693,7 @@ static void save_now(void)
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
-	gStock.ext[EXT_TXLOCK] = (uint8_t)((TXLOCK_Mode() + 1u) | s_start_set << 4);
+	gStock.ext[EXT_TXLOCK] = (uint8_t)((TXLOCK_Mode() + 1u) | s_start_set << 4 | s_auto_id << 7);
 	gStock.ext[EXT_REGION] = (uint8_t)((TXLOCK_Region() + 1u) | s_saver_set << 4 | s_style_set << 7);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)((s_sleep_set + 1u) | s_roger_tone << 4);   /* MISST: roger tone above */
@@ -3784,6 +3815,7 @@ void APP_Init(void)
 		EXTFLASH_Read(CALIB_ADDR, cal, sizeof cal);
 		CALIB_Set(cal);
 		NAME_Load();
+		CALL_Load();
 	}
 	ADC_Init();
 	BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
@@ -3913,6 +3945,142 @@ static bool tx_busy_locked(void)
 	return !s_mr && gStock.raw[SET_BCL] && RADIO_State() == RADIO_RX_OPEN && gVfo.squelch;
 }
 
+/* ------------------------------------------------------------------------------------------- MISST: call sign in Morse
+ * REPEATER CHECK (radio/rptcheck.h) and AUTO ID send gCallSign as Morse on the transmission, with the channel's tone
+ * (the 1000 Hz generator, as the MORSE app). Either counts as the identification for AUTO ID. */
+enum { CW_NONE, CW_RPT, CW_ID };
+static uint8_t     s_cw_job;
+static MorseSend_t s_cw_tx;
+static uint32_t    s_id_at;              /* when the call sign was last sent */
+static bool        s_id_any;
+static RptCheck_t  s_rpt;
+static bool        s_rpt_listen;         /* REPEATER CHECK: transmit over, listening for the tail */
+static char        s_rpt_text[24];
+
+static void id_start(uint8_t job)
+{
+	(void)RADIO_TxTone(17, true);        /* the generator on, then silent until an element */
+	RADIO_TxToneSilence();
+	MORSE_SendStart(&s_cw_tx, gCallSign, RPT_WPM, 250u);
+	s_cw_job = job;
+}
+
+static void id_stop(void)
+{
+	if (s_cw_job)
+		RADIO_TxToneOff();
+	s_cw_job = CW_NONE;
+}
+
+static bool id_due(void)
+{
+	return s_auto_id && RPT_CallValid(gCallSign)
+	       && (!s_id_any || SYSTEM_Ms() - s_id_at >= RPT_IdEveryMs(gCallSign));
+}
+
+static void rpt_start(void)
+{
+	const char *why = 0;
+
+	dw_end();
+	if (!RPT_CallValid(gCallSign))
+		why = "SET CALL SIGN FIRST";
+	else if (s_cw_job || s_rpt_listen || RADIO_State() == RADIO_TX || SCAN_Active())
+		why = "BUSY";
+	else if (RADIO_Carrier())
+		why = "CHANNEL BUSY";        /* someone on it: their signal would read as the tail */
+	else
+		why = UPD_Busy() ? "NO TX: UPDATING" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
+	if (!why && !RADIO_StartTx())
+		why = "NO TX";
+	if (why) {
+		RADIO_Beep(400, 150);
+		note(why, COLOR_TX);
+		return;
+	}
+	light_wake();
+	id_start(CW_RPT);
+	note("RPT CHECK: SENDING ID", COLOR_WARN);
+}
+
+static void rpt_report(void)
+{
+	char s[8], *p = s_rpt_text;
+	const char *t;
+	unsigned ms = s_rpt.last_ms;
+
+	if (!s_rpt.hit) {
+		note("RPT: NO ANSWER", COLOR_TX);
+		s_note_ms = 10000u;
+		return;
+	}
+	smeter_of(s_rpt.peak_dbm, s);
+	t = gVfo.rx_tone && !s_rpt.opened ? "NO TONE MATCH " : "HIT ";
+	while (*t)
+		*p++ = *t++;
+	for (t = s; *t; )
+		*p++ = *t++;
+	if (!(gVfo.rx_tone && !s_rpt.opened)) {
+		for (t = " TAIL "; *t; )
+			*p++ = *t++;
+		if (ms >= 10000u)
+			ms = 9999u;
+		*p++ = (char)('0' + ms / 1000u);
+		*p++ = '.';
+		*p++ = (char)('0' + ms / 100u % 10u);
+		*p++ = 'S';
+		if (s_rpt.long_tail)
+			*p++ = '+';
+	}
+	*p = 0;
+	note(s_rpt_text, gVfo.rx_tone && !s_rpt.opened ? COLOR_WARN : COLOR_RX);
+	s_note_ms = 10000u;
+}
+
+/* each tick, after PTT: the Morse, then REPEATER CHECK's listening. PTT pressed ends either at once. */
+static void id_tick(bool ptt)
+{
+	if (ptt && s_rpt_listen) {
+		s_rpt_listen = false;
+		note("RPT CHECK STOPPED", COLOR_WARN);
+	}
+	if (s_cw_job && RADIO_State() != RADIO_TX) {   /* TX TIME OUT, or PTT took it over */
+		s_cw_job = CW_NONE;
+		return;
+	}
+	if (s_cw_job) {
+		switch (MORSE_SendTick(&s_cw_tx, APP_TICK_MS)) {
+		case MORSE_ON:
+			(void)RADIO_TxTone(17, true);
+			break;
+		case MORSE_OFF:
+			RADIO_TxToneSilence();
+			break;
+		case MORSE_DONE:
+			RADIO_TxToneOff();
+			s_id_at = SYSTEM_Ms();
+			s_id_any = true;
+			if (s_cw_job == CW_ID)
+				tx_release();            /* then the roger and the tail, as after any transmission */
+			else {
+				RADIO_EndTx();
+				RPT_Listen(&s_rpt);
+				s_rpt_listen = true;
+			}
+			s_cw_job = CW_NONE;
+			break;
+		default:
+			break;
+		}
+		return;
+	}
+	if (s_rpt_listen && RADIO_State() != RADIO_TX
+	    && RPT_Tick(&s_rpt, APP_TICK_MS, RADIO_Carrier(), RADIO_State() == RADIO_RX_OPEN, rssi_dbm())) {
+		s_rpt_listen = false;
+		rpt_report();
+	}
+}
+
 static void tot_tick(void)
 {
 	uint8_t tot = gStock.raw[SET_TOT];
@@ -3990,6 +4158,9 @@ static void key_action(uint8_t a)
 			note("REVERSE", COLOR_INFO);
 		}
 		break;
+	case KA_RPTCHK:                      /* MISST: REPEATER CHECK, its own sounds */
+		rpt_start();
+		return;
 	case KA_TOVFO:                       /* the channel as a VFO that can be tuned and changed */
 		if (!s_mr) {
 			RADIO_Beep(400, 120);
@@ -4836,11 +5007,10 @@ void APP_Tick(void)
 			ptt = latched;
 		}
 	}
-	if (RADIO_State() == RADIO_RX_OPEN) {   /* MISST: DW REPLY's side */
-		s_heard_side = (uint8_t)(s_active ^ (s_peek ? 1u : 0u));
-		s_heard_at = SYSTEM_Ms();
-		s_heard_any = true;
-	}
+	/* MISST: DW REPLY's side. A real signal only: with squelch 0 or MONITOR the state is always open, and each dual
+	 * watch hop would have counted as heard there. */
+	if (RADIO_State() == RADIO_RX_OPEN && RADIO_Carrier() && !RADIO_MonitorOn() && SYSTEM_Ms() - s_hop_at >= 60u)
+		DW_Heard((uint8_t)(s_active ^ (s_peek ? 1u : 0u)), SYSTEM_Ms());
 	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
 		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
 	if (s_ptt_call)
@@ -4870,7 +5040,8 @@ void APP_Tick(void)
 		dw_end();
 		tscan_stop();
 	}
-	if (ptt && !s_ptt_down && (s_tail_ms || s_eot)) {   /* pressed again during the tail: start over */
+	if (ptt && !s_ptt_down && (s_tail_ms || s_eot || s_cw_job)) {   /* pressed again during the tail: start over */
+		id_stop();                       /* MISST: AUTO ID or REPEATER CHECK cut short */
 		s_tail_ms = 0;
 		s_eot = false;
 		DTMFSEQ_Stop();
@@ -4881,9 +5052,9 @@ void APP_Tick(void)
 		 * swapped in for the transmission and swapped back when it ends (s_tx_swapped). Only A/B changes the
 		 * selected side (Sean, 2026-11-24: PTT-B used to make B the selected side, and PTT-A sent on B then). */
 		uint8_t want = s_ptt_here ? s_active : ptt_a ? 0u : 1u;
-		if (!s_ptt_here && s_dw_reply && gStock.raw[SET_DUAL_WATCH] && s_heard_any
-		    && SYSTEM_Ms() - s_heard_at < REPLY_MS)
-			want = s_heard_side;         /* MISST: DW REPLY, answer where it was heard */
+		int heard = DW_ReplySide(SYSTEM_Ms());
+		if (!s_ptt_here && s_dw_reply && gStock.raw[SET_DUAL_WATCH] && heard >= 0)
+			want = (uint8_t)heard;       /* MISST: DW REPLY, answer where it was heard */
 		if (s_active != want) {
 			side_switch();
 			s_tx_swapped = !s_tx_swapped;
@@ -4906,7 +5077,9 @@ void APP_Tick(void)
 			tpt_stop();                    /* and a talk permit tone */
 			RADIO_TxToneOff();
 			s_eot = ptt_id_start(2);
-			if (!s_eot)
+			if (!s_eot && id_due())
+				id_start(CW_ID);         /* MISST: AUTO ID, then tx_release (id_tick) */
+			else if (!s_eot)
 				tx_release();
 		}
 		s_tx_refused = s_tot_hit = false;
@@ -4926,7 +5099,8 @@ void APP_Tick(void)
 		/* stock 0x01E4FF94: setting 0x15 x 100 ms with the receive audio held off */
 		RADIO_MuteRx((uint16_t)((gStock.raw[SET_RPT_CLEAR] < 30 ? gStock.raw[SET_RPT_CLEAR] : 30) * 100u));
 	}
-	if (s_tx_swapped && !ptt && !s_tail_ms && !s_eot && RADIO_State() != RADIO_TX) {
+	id_tick(ptt);
+	if (s_tx_swapped && !ptt && !s_tail_ms && !s_eot && !s_cw_job && RADIO_State() != RADIO_TX) {
 		side_switch();                     /* the transmission on the other side is over: back to the selected one */
 		s_tx_swapped = false;
 		if (gStock.raw[SET_DUAL_WATCH] && (s_screen == SCREEN_MAIN || s_ptt_call)) {   /* the reply comes there: listen a moment more */
@@ -4979,7 +5153,7 @@ void APP_Tick(void)
 	cw_tick();
 #if RADIO_ENABLE_TX
 	/* VOX (stock setting 0x3A), not while PTT is held, scanning or in a menu, nor before PTT is armed at start-up */
-	if (gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN) {
+	if (gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !s_cw_job && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN) {
 		uint16_t a = ADC_Read(ADC_CH_PA1, 1);
 		VoxAction_t v = VOX_Tick(a == 0xFFFFu ? 0 : (uint8_t)(a >> 2), gStock.raw[0x02], gStock.raw[0x20],
 		                         RADIO_State() == RADIO_TX, APP_TICK_MS);
@@ -4995,11 +5169,11 @@ void APP_Tick(void)
 	bc_tick();
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
-	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
+	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || s_cw_job || s_rpt_listen || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
 	            || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
-		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
+		dw_tick(ptt || s_cw_job || s_rpt_listen || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (RADIO_State() == RADIO_RX_OPEN)
@@ -5301,13 +5475,14 @@ static bool is_setting(int id)           /* a menu row that is a value to change
 {
 	switch (id) {
 	case M_SCAN: case M_TSCAN: case M_CHSAVE: case M_CHDEL: case M_SLEEPNOW: case M_TASKS: case M_BTNMAP: case M_ABOUT:
+	case M_RPTCHK:                       /* MISST: transmits: only on the radio itself */
 #if KEYTEST_ENABLE
 	case M_KEYTEST:
 #endif
 	case M_PCINST:                       /* not over the link */
 	case M_REGION: case M_TXLOCK:        /* MISST: where it may transmit, only on the radio itself */
 		return false;
-	case M_NAME:
+	case M_NAME: case M_CALL:
 		return SETTINGS_ENABLE_SAVE && s_xf_ok;
 	case M_CHNAME: case M_SCANADD:       /* the channel the radio is on */
 		return SETTINGS_ENABLE_SAVE && s_xf_ok && s_mr && s_ch >= 0;
@@ -5520,10 +5695,10 @@ bool SETLIST_Get(int id, SetRow_t *o)
 		o->b = (int)(FREQ_GAP_LO / 100000u);
 		copy_text(put_num(o->buf, (unsigned)((id == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
 		break;
-	case M_NAME: case M_CHNAME:
+	case M_NAME: case M_CHNAME: case M_CALL:
 		o->kind = SETK_TEXT;
-		o->a = 12;
-		o->value = id == M_NAME ? gRadioName : s_ch_name;
+		o->a = id == M_CALL ? RPT_CALL_MAX : 12;
+		o->value = id == M_NAME ? gRadioName : id == M_CALL ? gCallSign : s_ch_name;
 		return true;
 	case X_FM:
 		o->a = 64;
@@ -5631,7 +5806,7 @@ static const char *put_other(int id, const char *v)
 		scan_range(&lo, &hi);
 		return (id == M_SCANLO ? lo : hi) == (uint32_t)n * 100000u ? 0 : "outside the receiver, or past the other end";
 	}
-	case M_NAME: case M_CHNAME:
+	case M_NAME: case M_CHNAME: case M_CALL:
 #if SETTINGS_ENABLE_SAVE
 		return put_name(id, v);
 #else

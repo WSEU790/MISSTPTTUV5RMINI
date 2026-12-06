@@ -12,6 +12,13 @@ bool DW_Waiting(void) { return s_after; }
 bool DW_Peeking(void) { return s_peek; }
 bool DW_Held(void) { return s_peek && s_held; }
 
+static uint8_t  s_heard_side;
+static uint32_t s_heard_at;
+static bool     s_heard_any;
+
+void DW_Heard(uint8_t side, uint32_t now_ms) { s_heard_side = side & 1u; s_heard_at = now_ms; s_heard_any = true; }
+int DW_ReplySide(uint32_t now_ms) { return s_heard_any && now_ms - s_heard_at < DW_REPLY_MS ? s_heard_side : -1; }
+
 DwAction_t DW_Tick(bool enabled, bool busy, bool open, uint16_t tick_ms)
 {
 	if (!enabled || busy) {

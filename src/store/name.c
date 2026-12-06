@@ -18,6 +18,8 @@ static const char WORDS[] = "BLUEGOLDCOLDFASTWILDCALMKINDLAZYBOLDPINKGRAYIRONWAR
                             "WOLFBEARHAWKLYNXFROGCRABDEERSEALCROWLIONGOATDUCKHAREMOTHTOADSWAN";
 
 char gRadioName[16] = "MISST";
+char gCallSign[12];
+#define CALL_AT (STORE_LO + 0x100u)      /* 0xA900: 0xA820-0xA8FF are AES TEXT's (docs/RE-NOTES.md) */
 
 static uint8_t sum_of(const uint8_t *r)
 {
@@ -59,6 +61,38 @@ int NAME_Set(const char *name)
 #else
 	return -1;
 #endif
+}
+
+int CALL_Set(const char *call)
+{
+	uint8_t r[CHANNEL_SIZE] = { 0 };
+	unsigned n = 0;
+
+	for (; n < sizeof gCallSign - 2u && call[n]; n++)
+		r[n] = (uint8_t)call[n];
+	r[NAME_LEN] = sum_of(r);
+	for (unsigned i = 0; i < sizeof gCallSign; i++)
+		gCallSign[i] = i < n ? call[i] : 0;
+#if SETTINGS_ENABLE_SAVE
+	return STORE_Put(CALL_AT, r);
+#else
+	return -1;
+#endif
+}
+
+void CALL_Load(void)
+{
+	uint8_t r[CHANNEL_SIZE];
+
+	EXTFLASH_Read(CALL_AT, r, sizeof r);
+	gCallSign[0] = 0;
+	if (r[NAME_LEN] != sum_of(r) || r[sizeof gCallSign - 2u])
+		return;                          /* empty (FF) or not ours */
+	for (unsigned i = 0; i < sizeof gCallSign - 2u; i++)
+		if (r[i] && (r[i] < '/' || r[i] > 'Z'))
+			return;
+	for (unsigned i = 0; i < sizeof gCallSign - 1u; i++)
+		gCallSign[i] = (char)r[i];
 }
 
 void NAME_Load(void)

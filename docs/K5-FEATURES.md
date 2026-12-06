@@ -126,7 +126,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 | --- | --- | --- | --- |
 | 7.1 | Broadcast FM | have | the AC695N's own FM receiver, with RDS, on a radio [3.9, 3.10] |
 | 7.2 | Fox Hunt (S-meter, history graph, attenuation, Geiger audio) | partial | MENU → APPS → SIGNAL METER, on a radio: dBm, S-units, peak, history, tick sound; attenuation todo |
-| 7.3 | Beacon (Morse ID, timed TX, safe READY screen) | have | CW BEACON ([UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)); not on a radio |
+| 7.3 | Beacon (Morse ID, timed TX, safe READY screen) | have | MISST: AUTO ID sends the call sign at the end of a transmission when due, RPT CHECK keys a repeater with it; not on a radio. Also: CW BEACON ([UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)); not on a radio |
 | 7.4 | Signal Finder, Spectrum3D | partial | GLASS (UV-5R-Mini-Apps); not on a radio |
 | 7.5 | ToneCall | have | TONECALL (UV-5R-Mini-Apps); not on a radio |
 | 7.6 | APRS RX, TX, Edit, DIGI (Bell 202 AFSK 1200, AX.25) | partial | MENU → APPS → APRS: position beacon (AFSK from the BK4819's tone generator), receive through its FSK modem, heard list, settings with the call sign typed (ROADMAP 3.14); no digipeating; PC-tested only |
