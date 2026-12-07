@@ -46,7 +46,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | # | Feature | Status | Notes |
 | --- | --- | --- | --- |
 | 2.1 | Full Watch: VFO A, VFO B and two priority channels (`RxMode`) | partial | dual watch A/B, works on a radio [3.8]; priority channels todo |
-| 2.2 | Respond on the channel that opened, or always TX on the main VFO | partial | MISST: DW REPLY (5 s after a signal, with dual watch); not on a radio |
+| 2.2 | Respond on the channel that opened, or always TX on the main VFO | partial | MISST: DW REPLY (5 s after a signal, with dual watch); answering on B tried on one NRFB radio |
 | 2.3 | 24 named scan lists + ALL + MIX, chosen while scanning (`00`-`25`) | partial | one scan flag per channel (stock); lists need room in our channel bytes |
 | 2.4 | Long-press MENU while scanning excludes the channel; up to 64 frequency exclusions | have | scan stopped on a signal: `0` skips it (any channel, 16 frequencies), `1` takes all back; until power-off. PC-checked only |
 | 2.5 | Fast scan, about 150 frequencies per second | have | `ENABLE_FAST_SCAN`: about 4 ms a step until a level is heard; PC-checked only |
@@ -126,7 +126,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 | --- | --- | --- | --- |
 | 7.1 | Broadcast FM | have | the AC695N's own FM receiver, with RDS, on a radio [3.9, 3.10] |
 | 7.2 | Fox Hunt (S-meter, history graph, attenuation, Geiger audio) | partial | MENU → APPS → SIGNAL METER, on a radio: dBm, S-units, peak, history, tick sound; attenuation todo |
-| 7.3 | Beacon (Morse ID, timed TX, safe READY screen) | have | MISST: AUTO ID sends the call sign at the end of a transmission when due, RPT CHECK keys a repeater with it; not on a radio. Also: CW BEACON ([UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)); not on a radio |
+| 7.3 | Beacon (Morse ID, timed TX, safe READY screen) | have | MISST: AUTO ID sends the call sign at the end of a transmission when due, RPT CHECK keys a repeater with it; both tried on one NRFB radio (2026-12-06). Also: CW BEACON ([UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)); not on a radio |
 | 7.4 | Signal Finder, Spectrum3D | partial | GLASS (UV-5R-Mini-Apps); not on a radio |
 | 7.5 | ToneCall | have | TONECALL (UV-5R-Mini-Apps); not on a radio |
 | 7.6 | APRS RX, TX, Edit, DIGI (Bell 202 AFSK 1200, AX.25) | partial | MENU → APPS → APRS: position beacon (AFSK from the BK4819's tone generator), receive through its FSK modem, heard list, settings with the call sign typed (ROADMAP 3.14); no digipeating; PC-tested only |

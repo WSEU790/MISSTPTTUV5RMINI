@@ -17,7 +17,8 @@ the pi32v2-llvm toolchain in `../toolchain/`; full steps in [docs/BUILDING.md](d
 **Tried on one radio:** an NRFB one (stock V0.04). Build `a8dd373` started but received nothing: that radio's RF chip is a
 BK4829, set up as a BK4819. With the BK4829's own set-up (a build without transmit, put in over the cable as a system patch)
 it receives on VHF and UHF (2026-12-02), and the next build transmits: voice heard on a second radio on UHF, with a tone set
-too, and the beeps, FM radio, roger and talk permit tones are clear (2026-12-03, its owner's report). Not measured, and VHF transmit is not tried ([testing.md](testing.md), section 8). **Don't use `a8dd373` or older on an NRFB radio.** No MISST build has been tried on an
+too, and the beeps, FM radio, roger and talk permit tones are clear (2026-12-03, its owner's report). Not measured, and VHF transmit is not tried ([testing.md](testing.md), section 8). On the same radio (2026-12-06) RPT CHECK
+came back from a GMRS repeater, AUTO ID sent the call sign, and DW REPLY answered on side B. **Don't use `a8dd373` or older on an NRFB radio.** No MISST build has been tried on an
 NRF radio.
 
 NEXTEL is the Direct Connect style chirp (1800 Hz), MOTOROLA the talk permit style one (911 Hz),
