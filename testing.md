@@ -405,6 +405,7 @@ The MISST theme and tones. Transmit tests: into a dummy load or on a band you ma
 - \[ \] RPT CHECK with no call sign: SET CALL SIGN FIRST, nothing transmitted
 - \[x\] RPT CHECK on a GMRS repeater channel (D315N, +5 MHz): the call sign heard in Morse on a second radio, then HIT with an S reading and a tail length (NRFB, BK4829, tx11, 2026-12-06)
 - \[ \] RPT CHECK with the wrong transmit tone: NO ANSWER; with the wrong receive tone: NO TONE MATCH
+- \[ \] Calibration backup: `python tools/cal_backup.py --port COM3` saves 640 bytes (not all FF) from a radio running tx12 or newer; a second run gives the same bytes
 - \[ \] RPT CHECK while someone is talking on the channel: CHANNEL BUSY, nothing transmitted; PTT during the check stops it
 - \[ \] RPT CHECK from a key in BUTTON MAP
 - \[x\] AUTO ID ON: the first transmission after power-on ends with the call sign in Morse; the next ones don't (NRFB, tx11, 2026-12-06)

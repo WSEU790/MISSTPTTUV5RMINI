@@ -6,6 +6,7 @@
 #include "app/remset.h"
 #include "bt/bt.h"
 #include "driver/bk4819.h"
+#include "driver/extflash.h"
 #include "driver/uart.h"
 #include "platform/jl_sdk/bt_le.h"
 
@@ -321,6 +322,26 @@ static bool run(const char *s)
 		MON_Line(b);
 		return true;
 	}
+	if (is(s, "cal")) {                  /* MISST: the calibration (external flash 0xF000-0xF27F), read only, for a backup */
+		uint16_t crc = 0;
+		uint8_t row[32];
+		for (a = 0xF000u; a < 0xF280u; a += sizeof row) {
+			EXTFLASH_Read(a, row, sizeof row);
+			o = phex(put(b, "@cal "), a, 4);
+			*o++ = ' ';
+			for (unsigned k = 0; k < sizeof row; k++) {
+				o = phex(o, row[k], 2);
+				crc ^= (uint16_t)(row[k] << 8);         /* CRC-16/XMODEM */
+				for (unsigned j = 0; j < 8u; j++)
+					crc = (uint16_t)(crc & 0x8000u ? (unsigned)crc << 1 ^ 0x1021u : (unsigned)crc << 1);
+			}
+			*o = 0;
+			MON_Line(b);
+		}
+		phex(put(b, "@calcrc "), crc, 4);
+		MON_Line(b);
+		return true;
+	}
 	if (is(s, "bkdump")) {
 		for (unsigned r = 0; r < 0x80u; r += 8u) {
 			o = phex(put(b, "@"), r, 2);
@@ -368,8 +389,8 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 					put(put(b, "@err "), s_why);
 					MON_Line(b);
 				} else
-					MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up set boot)"
-				                                : "@err ? (ping state screen pic bk bkdump key app events up set boot)");
+					MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump cal key app events up set boot)"
+				                                : "@err ? (ping state screen pic bk bkdump cal key app events up set boot)");
 				s_on_bt = false;
 			}
 			k->n = 0;
