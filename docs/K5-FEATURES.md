@@ -111,7 +111,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | --- | --- | --- | --- |
 | 6.1 | CHIRP | have | stock-compatible protocol, CHIRP's UV-5R Mini driver [5.3] |
 | 6.2 | Live screen mirror, screenshots and remote keys over the cable (K5Viewer / UV Studio) | have | the web page shows the radio's picture and presses its keys, over the cable or Bluetooth [6.9] |
-| 6.3 | Calibration dump and restore over the cable | **partial** | MISST: dump done (PC): `!cal` on the link sends external flash `0xF000`-`0xF27F` with a CRC, `tools/cal_backup.py` reads it twice and saves it (`tests/cal_emu.mjs`, `tests/cal_backup_host.py`); not tried on a radio. Restore: todo, needs care (rule 6) |
+| 6.3 | Calibration dump and restore over the cable | **partial** | MISST: dump done (PC): `!cal` on the link sends external flash `0xF000`-`0xF27F` with a CRC, `tools/cal_backup.py` reads it twice and saves it (`tests/cal_emu.mjs`, `tests/cal_backup_host.py`); tried on one NRFB radio (2026-12-08: two runs, the same 640 bytes). Restore: todo, needs care (rule 6) |
 | 6.4 | Firmware flashing from a browser | have | [WEB-FLASHER](WEB-FLASHER.md) |
 | 6.5 | AirCopy: radio-to-radio over the air, and cable copy | todo | BK4819 FSK; both radios run ours |
 | 6.6 | BEAM: send a channel to another radio | todo | as AirCopy |
